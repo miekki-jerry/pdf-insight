@@ -1,7 +1,7 @@
 import { getDocument, GlobalWorkerOptions, OPS, type PDFPageProxy } from 'pdfjs-dist'
 import worker from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { Notice } from './file'
-import { input, type Page } from './schema'
+import { input, maxScans, type Page } from './schema'
 
 GlobalWorkerOptions.workerSrc = worker
 
@@ -26,7 +26,9 @@ export async function readPdf(file: File, progress: (message: string) => void) {
     const pdf = await task.promise
     if (pdf.numPages > 100) throw new Notice('Wybierz dokument do 100 stron.')
     const pages: Page[] = []
+    const skippedScans: number[] = []
     let scans = 0
+    let imageBytes = 0
     let length = 0
     for (let i = 1; i <= pdf.numPages; i++) {
       progress('Odczytuję stronę ' + i + ' z ' + pdf.numPages + '…')
@@ -48,15 +50,20 @@ export async function readPdf(file: File, progress: (message: string) => void) {
         result.text.length >= 20 &&
         (await page.getOperatorList()).fnArray.includes(OPS.paintImageXObject)
       if (result.text.length < 20 || sparseImage) {
-        if (++scans > 4) throw new Notice('Wybierz dokument z maksymalnie czterema skanami.')
-        result.scan = await scan(page)
+        // Reserve 500 KB for escaped text and JSON fields.
+        const image = scans < maxScans ? await scan(page) : null
+        if (image && image.length <= 1_000_000 && imageBytes + image.length <= 3_500_000) {
+          result.scan = image
+          imageBytes += image.length
+          scans++
+        } else skippedScans.push(i)
       }
       pages.push(result)
       page.cleanup()
     }
     const checked = input.safeParse({ pages })
     if (!checked.success) throw new Notice('Nie udało się odczytać dokumentu lub skany są za duże.')
-    return checked.data
+    return { data: checked.data, skippedScans }
   } catch (error) {
     if (error instanceof Notice) throw error
     throw new Notice(

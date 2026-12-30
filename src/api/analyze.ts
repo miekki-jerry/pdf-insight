@@ -4,7 +4,7 @@ import { analysis, modelResult } from '../lib/schema'
 export async function analyze(file: File, progress: (message: string) => void) {
   await checkFile(file)
   const { readPdf } = await import('../lib/pdf')
-  const data = await readPdf(file, progress)
+  const { data, skippedScans } = await readPdf(file, progress)
   const body = JSON.stringify(data)
   if (new Blob([body]).size > 4_000_000) throw new Notice('Skany są za duże. Podziel dokument.')
   progress('Analizuję treść i porządkuję dane…')
@@ -31,6 +31,7 @@ export async function analyze(file: File, progress: (message: string) => void) {
   const result = modelResult.parse(payload)
   return analysis.parse({
     ...result,
+    ...(skippedScans.length ? { skippedScans } : {}),
     summary: result.summary.join(' '),
     document: { ...result.document, fileName: file.name, pages: data.pages.length },
   })

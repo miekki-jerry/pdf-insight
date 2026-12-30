@@ -174,3 +174,8 @@ it('recognizes balanced invoice totals in an explicit currency', () => {
   expect(rows(text).map((a) => a.value)).toEqual([1200, 276, 1476])
   expect(rows(text.replace('276', '277'))).toHaveLength(0)
 })
+it('allows eight compressed scans and rejects additional API images', () => {
+  const scan = { text: '', scan: 'data:image/jpeg;base64,/9j/' }
+  expect(input.safeParse({ pages: Array(8).fill(scan) }).success).toBe(true)
+  expect(input.safeParse({ pages: Array(9).fill(scan) }).success).toBe(false)
+})

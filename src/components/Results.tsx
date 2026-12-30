@@ -62,6 +62,12 @@ export function Results({ data }: { data: Analysis }) {
         {doc.type} · {doc.language?.toUpperCase() ?? '—'} · stron {doc.pages}
         {doc.date && ' · ' + doc.date}
       </div>
+      {data.skippedScans?.length ? (
+        <p role="alert">
+          Niepełny wynik. Ze względu na limit obrazów pominięto skany stron{' '}
+          {data.skippedScans.join(', ')}. Prześlij je w osobnym pliku.
+        </p>
+      ) : null}
       {raw ? (
         <pre tabIndex={0}>{json}</pre>
       ) : (

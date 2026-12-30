@@ -1,5 +1,6 @@
 import { z } from 'zod'
 
+export const maxScans = 8
 export const maxBytes = 10_000_000
 export const page = z.strictObject({
   text: z.string().max(120_000),
@@ -11,7 +12,7 @@ export const input = z
   .refine(
     ({ pages }) =>
       pages.reduce((n, p) => n + p.text.length, 0) <= 120_000 &&
-      pages.filter((p) => p.scan).length <= 4 &&
+      pages.filter((p) => p.scan).length <= maxScans &&
       pages.some((p) => p.scan || p.text.trim()),
   )
 
@@ -46,5 +47,6 @@ export type Findings = z.infer<typeof modelResult>
 export const analysis = modelResult.extend({
   document: metadata.extend({ fileName: text, pages: z.number().int().positive() }),
   summary: text,
+  skippedScans: z.array(z.number().int().positive()).optional(),
 })
 export type Analysis = z.infer<typeof analysis>
