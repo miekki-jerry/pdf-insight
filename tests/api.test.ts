@@ -76,3 +76,15 @@ it('sends a correction for excessive lists and accepts the corrected answer', as
   expect(await validated(generate)).toEqual(sample)
   expect(generate.mock.calls[1][0]).toContain('amounts')
 })
+it('does not grant cross-origin access to the same-host frontend', async () => {
+  const domain = 'https://pdf-insight-murex.vercel.app'
+  expect((await request('OPTIONS', domain)).status).toBe(403)
+  const response = await api.fetch(
+    new Request(domain + '/api/analyze', {
+      method: 'POST',
+      headers: { origin: domain, 'sec-fetch-site': 'same-origin' },
+    }),
+  )
+  expect(response.status).toBe(415)
+  expect(response.headers.has('access-control-allow-origin')).toBe(false)
+})

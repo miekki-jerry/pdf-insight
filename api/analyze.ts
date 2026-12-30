@@ -20,9 +20,14 @@ export default {
   async fetch(request: Request) {
     const origin = request.headers.get('origin')
     const local = process.env.VERCEL_ENV === 'development' && origin === 'http://localhost:5173'
-    if (origin !== demo && !local) return new Response(null, { status: 403 })
+    const sameOrigin =
+      request.method === 'POST' &&
+      origin === 'https://pdf-insight-murex.vercel.app' &&
+      origin === new URL(request.url).origin &&
+      request.headers.get('sec-fetch-site') === 'same-origin'
+    if (origin !== demo && !local && !sameOrigin) return new Response(null, { status: 403 })
     const headers: Record<string, string> = {
-      'Access-Control-Allow-Origin': origin ?? demo,
+      ...(!sameOrigin && { 'Access-Control-Allow-Origin': origin ?? demo }),
       'Access-Control-Allow-Methods': 'POST, OPTIONS',
       'Access-Control-Allow-Headers': 'Content-Type',
       'Cache-Control': 'no-store',
