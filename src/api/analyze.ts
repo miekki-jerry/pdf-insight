@@ -28,11 +28,16 @@ export async function analyze(file: File, progress: (message: string) => void) {
       throw new Notice(payload.error)
     throw new Notice('Błąd usługi analizy. Spróbuj ponownie.')
   }
-  const result = modelResult.parse(payload)
-  return analysis.parse({
+  const verified = modelResult.safeParse(payload)
+  if (!verified.success)
+    throw new Notice('Odpowiedź usługi ma nieprawidłowy format. Ponów analizę.')
+  const result = verified.data
+  const exported = analysis.safeParse({
     ...result,
     ...(skippedScans.length ? { skippedScans } : {}),
     summary: result.summary.join(' '),
     document: { ...result.document, fileName: file.name, pages: data.pages.length },
   })
+  if (!exported.success) throw new Notice('Nie udało się przygotować wyniku analizy.')
+  return exported.data
 }
