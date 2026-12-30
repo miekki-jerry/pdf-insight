@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.wrangler/
+.env*
+!.env.example
+.dev.vars*
+*.pdf
+*.log
+.DS_Store
+package-lock.json
+.vercel/
