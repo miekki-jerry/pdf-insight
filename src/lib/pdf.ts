@@ -1,7 +1,7 @@
 import { getDocument, GlobalWorkerOptions, OPS, type PDFPageProxy } from 'pdfjs-dist'
 import worker from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { Notice } from './file'
-import { input, maxScans, type Page } from './schema'
+import { input, maxScans, maxImageBytes, type Page } from './schema'
 
 GlobalWorkerOptions.workerSrc = worker
 
@@ -52,7 +52,7 @@ export async function readPdf(file: File, progress: (message: string) => void) {
       if (result.text.length < 20 || sparseImage) {
         // Reserve 500 KB for escaped text and JSON fields.
         const image = scans < maxScans ? await scan(page) : null
-        if (image && image.length <= 1_000_000 && imageBytes + image.length <= 3_500_000) {
+        if (image && image.length <= 1_000_000 && imageBytes + image.length <= maxImageBytes) {
           result.scan = image
           imageBytes += image.length
           scans++

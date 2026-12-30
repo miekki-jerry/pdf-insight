@@ -155,6 +155,7 @@ export function filterMonthlyDates(result: Findings, pages: Page[]) {
   const dates = result.dates.filter(({ date }) => !date.endsWith('-01') || confirmed(date))
   // A rate's effective date may only be present in its description.
   for (const { context } of result.amounts) {
+    if (context.length > 100 || dates.length >= 18) continue
     for (const match of context.matchAll(
       /\b(?:\d{4}-\d{2}-\d{2}|(\d{1,2})\.(\d{1,2})\.(\d{4}))\b/gu,
     )) {

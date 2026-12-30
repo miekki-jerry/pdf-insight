@@ -91,13 +91,27 @@ export function includeQuotedAmounts(result: Findings, pages: Page[]) {
     for (const match of text.matchAll(money)) {
       const before =
         text
-          .slice(Math.max(0, match.index - 65), match.index)
+          .slice(Math.max(0, match.index - 180), match.index)
           .split('\n')
           .at(-1) ?? ''
-      // Keep local-currency invoice totals without expanding every price-list line.
+      const after = text
+        .slice(match.index + match[0].length, match.index + match[0].length + 35)
+        .trimStart()
+      const tax = after.match(/^(netto|brutto)\b/iu)?.[0]
+      const label = before.match(
+        /(?:^|\s)(do zapłaty|razem|suma|należność|łącznie|stawki|maks\.?|budżet|rekompensat[ay]|abonament|koszt|cena|total|amount due|price|fee|rate)(?: w (?:maksymalnej )?wysokości)?[: ]*$/iu,
+      )?.[1]
+      const stage = /%\s*$/u.test(before) ? before.match(/^([A-Z]{1,4}\d{1,4})\s/u)?.[1] : undefined
+      const period = after.match(
+        /^(?:\/|za )?(\b(?:miesiąc|rok|rocznie|month|year|hour|km)\b)/iu,
+      )?.[1]
+      const rate = /stawki\s*$/iu.test(before) && after.startsWith('netto za')
+      if (!stage && !tax && !label && !period && !/wynos(?:i|zą)\s*$/iu.test(before)) continue
       if (
         match[3] === 'zł' &&
-        !/(do zapłaty|razem|suma|należność|łącznie|stawki|maks\.?)[: ]*$/iu.test(before)
+        !stage &&
+        !rate &&
+        !/^(?:razem|suma|do zapłaty|łącznie|należność|maks\.?)$/iu.test(label ?? '')
       )
         continue
       const currency = match[3] === 'zł' ? 'PLN' : match[3]
@@ -105,20 +119,24 @@ export function includeQuotedAmounts(result: Findings, pages: Page[]) {
       const key = currency + ' ' + value
       if (
         !currencies.has(currency) ||
-        known.has(key) ||
+        (stage
+          ? amounts.some(
+              (a) =>
+                a.currency === currency &&
+                a.value === value &&
+                a.context.split(/\W+/u).includes(stage),
+            )
+          : known.has(key)) ||
         !Number.isSafeInteger(Math.round(value * 100))
       )
         continue
-      const after = text.slice(match.index + match[0].length).trimStart()
-      const tax = after.match(/^(netto|brutto)\b/iu)?.[0]
-      const label = before.match(
-        /(?:^|\s)(do zapłaty|razem|suma|należność|łącznie|stawki|maks\.?|budżet|rekompensat[ay]|abonament|koszt|cena|total|amount due|price)(?: w (?:maksymalnej )?wysokości)?[: ]*$/iu,
-      )?.[1]
       const page = { pl: 'Strona', en: 'Page', de: 'Seite' }[result.document.language ?? ''] ?? '§'
-      const context = [label, tax, page + ' ' + (index + 1)].filter(Boolean).join(' · ')
+      const context = [stage ?? (rate ? 'Stawka' : label), tax, period, page + ' ' + (index + 1)]
+        .filter(Boolean)
+        .join(' · ')
       amounts.push({ value, currency, context })
       known.add(key)
-      if (known.size >= 200) return { ...result, amounts }
+      if (amounts.length >= 200) return { ...result, amounts }
     }
   }
   return { ...result, amounts }

@@ -221,3 +221,13 @@ it('does not reintroduce an inferred day through metadata or amount context', ()
   expect(r.document.date).toBeNull()
   expect(r.dates).toEqual([])
 })
+it('preserves separate stages and avoids unlabelled pseudo-currencies', () => {
+  const r = includeQuotedAmounts({ ...sample, amounts: [] }, [
+    { text: 'A1 Test 20% 500,00 zł\nA2 Test 20% 500,00 zł\n1 ALL\nPodaj 1 PLN.' },
+  ])
+  expect(r.amounts.map((a) => a.context)).toEqual(['A1 · Strona 1', 'A2 · Strona 1'])
+})
+it('enforces a shared scan budget independently of the scan count', () => {
+  const scan = { text: '', scan: 'data:image/jpeg;base64,/9j/' + 'A'.repeat(900000) }
+  expect(input.safeParse({ pages: Array(4).fill(scan) }).success).toBe(false)
+})

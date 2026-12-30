@@ -1,6 +1,7 @@
 import { z } from 'zod'
 
 export const maxScans = 8
+export const maxImageBytes = 3_500_000
 export const maxBytes = 10_000_000
 export const page = z.strictObject({
   text: z.string().max(120_000),
@@ -13,6 +14,7 @@ export const input = z
     ({ pages }) =>
       pages.reduce((n, p) => n + p.text.length, 0) <= 120_000 &&
       pages.filter((p) => p.scan).length <= maxScans &&
+      pages.reduce((n, p) => n + (p.scan?.length ?? 0), 0) <= maxImageBytes &&
       pages.some((p) => p.scan || p.text.trim()),
   )
 
@@ -36,7 +38,10 @@ export const modelResult = z.strictObject({
   amounts: z.array(
     z.strictObject({
       value: z.number(),
-      currency: z.string().refine((c) => currencyCodes.has(c)),
+      currency: z
+        .string()
+        .regex(/^[A-Z]{3}$/u)
+        .refine((c) => currencyCodes.has(c)),
       context: text,
     }),
   ),
