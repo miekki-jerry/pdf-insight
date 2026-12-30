@@ -92,3 +92,23 @@ it('does not grant cross-origin access to the same-host frontend', async () => {
   expect(response.status).toBe(415)
   expect(response.headers.has('access-control-allow-origin')).toBe(false)
 })
+it('accepts a mixed-case JSON media type and one configured CORS origin', async () => {
+  const allowed = 'https://demo.example'
+  vi.stubEnv('ALLOWED_ORIGIN', allowed)
+  try {
+    expect((await request('OPTIONS')).status).toBe(403)
+    expect((await request('OPTIONS', allowed)).headers.get('access-control-allow-origin')).toBe(
+      allowed,
+    )
+    expect(
+      (
+        await request('POST', allowed, {
+          'content-type': 'Application/JSON ; charset=UTF-8',
+          'x-vercel-forwarded-for': '192.0.2.4',
+        })
+      ).status,
+    ).toBe(400)
+  } finally {
+    vi.unstubAllEnvs()
+  }
+})

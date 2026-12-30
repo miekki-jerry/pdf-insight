@@ -1,7 +1,6 @@
 import { input } from '../src/lib/schema.js'
 import { analyze, InvalidResponse, GatewayError } from '../server/analyze.js'
 
-const demo = 'https://miekki-jerry.github.io'
 const requests = new Map<string, number>()
 let minute = 0
 function allow(ip: string) {
@@ -18,11 +17,12 @@ function allow(ip: string) {
 
 export default {
   async fetch(request: Request) {
+    const demo = process.env.ALLOWED_ORIGIN || 'https://miekki-jerry.github.io'
     const origin = request.headers.get('origin')
     const local = process.env.VERCEL_ENV === 'development' && origin === 'http://localhost:5173'
     const sameOrigin =
       request.method === 'POST' &&
-      origin === 'https://pdf-insight-murex.vercel.app' &&
+      origin === (process.env.APP_ORIGIN || 'https://pdf-insight-murex.vercel.app') &&
       origin === new URL(request.url).origin &&
       request.headers.get('sec-fetch-site') === 'same-origin'
     if (origin !== demo && !local && !sameOrigin) return new Response(null, { status: 403 })
@@ -36,7 +36,9 @@ export default {
     const fail = (status: number, error: string) => Response.json({ error }, { status, headers })
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers })
     if (request.method !== 'POST') return fail(405, 'Użyj POST.')
-    if (request.headers.get('content-type')?.split(';')[0] !== 'application/json')
+    if (
+      request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json'
+    )
       return fail(415, 'Nieprawidłowy format danych.')
     const ip = request.headers.get('x-vercel-forwarded-for')?.split(',')[0].trim() || 'local'
     if (!allow(ip)) return fail(429, 'Limit analiz. Spróbuj za minutę.')
