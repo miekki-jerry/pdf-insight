@@ -1,4 +1,4 @@
-import { getDocument, GlobalWorkerOptions, type PDFPageProxy } from 'pdfjs-dist'
+import { getDocument, GlobalWorkerOptions, OPS, type PDFPageProxy } from 'pdfjs-dist'
 import worker from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { Notice } from './file'
 import { input, type Page } from './schema'
@@ -12,7 +12,8 @@ async function scan(page: PDFPageProxy) {
   canvas.width = viewport.width
   canvas.height = viewport.height
   await page.render({ canvas, viewport }).promise
-  return canvas.toDataURL('image/jpeg', 0.82)
+  const image = canvas.toDataURL('image/jpeg', 0.82)
+  return image.length <= 1_000_000 ? image : canvas.toDataURL('image/jpeg', 0.55)
 }
 
 export async function readPdf(file: File, progress: (message: string) => void) {
@@ -42,7 +43,11 @@ export async function readPdf(file: File, progress: (message: string) => void) {
       length += text.length
       if (length > 120_000) throw new Notice('Tekst przekracza 120 tys. znaków. Podziel dokument.')
       const result: Page = { text: text.trim() }
-      if (result.text.length < 20) {
+      const sparseImage =
+        result.text.length < 180 &&
+        result.text.length >= 20 &&
+        (await page.getOperatorList()).fnArray.includes(OPS.paintImageXObject)
+      if (result.text.length < 20 || sparseImage) {
         if (++scans > 4) throw new Notice('Wybierz dokument z maksymalnie czterema skanami.')
         result.scan = await scan(page)
       }
