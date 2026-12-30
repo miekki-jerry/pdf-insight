@@ -33,10 +33,11 @@ it('retries malformed responses exactly once', async () => {
 
 import { sample } from './sample'
 import { analyze } from '../server/analyze'
+const responseSample = { ...sample, amounts: sample.amounts.map((a) => ({ ...a, scanPage: 2 })) }
 
 vi.mock('@vercel/oidc', () => ({ getVercelOidcToken: async () => '' }))
 it('keeps scan evidence and retries a malformed completion with sanitized input', async () => {
-  const completion = { choices: [{ message: { content: JSON.stringify(sample) } }] }
+  const completion = { choices: [{ message: { content: JSON.stringify(responseSample) } }] }
   const send = vi
     .spyOn(globalThis, 'fetch')
     .mockResolvedValueOnce(Response.json({ choices: [] }))
@@ -67,13 +68,16 @@ it('sends a correction for excessive lists and accepts the corrected answer', as
       choices: [
         {
           message: {
-            content: JSON.stringify({ ...sample, amounts: Array(31).fill(sample.amounts[0]) }),
+            content: JSON.stringify({
+              ...sample,
+              amounts: Array(31).fill(responseSample.amounts[0]),
+            }),
           },
         },
       ],
     })
-    .mockResolvedValueOnce({ choices: [{ message: { content: JSON.stringify(sample) } }] })
-  expect(await validated(generate)).toEqual(sample)
+    .mockResolvedValueOnce({ choices: [{ message: { content: JSON.stringify(responseSample) } }] })
+  expect(await validated(generate)).toEqual(responseSample)
   expect(generate.mock.calls[1][0]).toContain('amounts')
 })
 it('does not grant cross-origin access to the same-host frontend', async () => {

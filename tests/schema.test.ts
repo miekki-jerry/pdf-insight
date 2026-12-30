@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import { analysis, modelResult, input } from '../src/lib/schema'
-import { split, merge, clean, includeQuotedAmounts, filterMonthlyDates } from '../server/document'
+import { includeQuotedAmounts, groundedAmounts } from '../server/money'
+import { split, merge, clean, filterMonthlyDates } from '../server/document'
 
 import { sample } from './sample'
 it('requires client metadata and string summary for export', () => {
@@ -152,4 +153,17 @@ it('sorts dates, skips English month labels and formats sentences', () => {
   expect(r.summary).toEqual(['First sentence.', 'Next.', 'Why?'])
   for (const text of ['May 2025 and May 1, 2025', 'May 2025 and 1 May 2025'])
     expect(filterMonthlyDates(result, [{ text }]).dates).toHaveLength(3)
+})
+it('rejects unsupported values and partial groups, keeping referenced scan facts', () => {
+  const amounts = [300, 30350, 12300, 99.5, 50, 45].map((value) => ({
+    value,
+    context: 'Fee',
+    currency: 'EUR',
+    scanPage: value === 50 ? 2 : value === 45 ? 3 : null,
+  }))
+  const items = groundedAmounts(amounts, [
+    { number: 1, text: '12 300,00 EUR. 99.50 EUR.' },
+    { number: 2, text: '', scan: 'jpeg' },
+  ])
+  expect(items.map((a) => a.value)).toEqual([12300, 99.5, 50])
 })

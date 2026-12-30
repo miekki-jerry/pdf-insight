@@ -1,0 +1,97 @@
+import type { Findings, Page } from '../src/lib/schema.js'
+type Amount = Findings['amounts'][number]
+
+// Compare descriptive labels, preserving different products, periods and tax bases.
+export function dedupeAmounts(amounts: Amount[]) {
+  const result: Amount[] = []
+  for (const item of amounts) {
+    const context = item.context.trim().replace(/\s+/gu, ' ')
+    const label = context.toLowerCase().replace(/[.,;:]+$/u, '')
+    const base = label.split(/ (?:za |dla |\()/u)[0]
+    const index = result.findIndex((a) => {
+      if (a.value !== item.value || a.currency !== item.currency) return false
+      const previous = a.context.toLowerCase().replace(/[.,;:]+$/u, '')
+      if (previous === label) return true
+      if (base.split(' ').length < 3 || !previous.startsWith(base + ' ')) return false
+      const qualified = / \((?:przed zmianą|przed aneksem|previous rate)\)$/u
+      return (
+        (qualified.test(label) && previous.startsWith(base + ' za ')) ||
+        (qualified.test(previous) && label.startsWith(base + ' za '))
+      )
+    })
+    if (index < 0) result.push({ ...item, context })
+    else if (context.includes('(')) result[index] = { ...item, context }
+  }
+  return result
+}
+
+// A text amount must be present in the source, including its whole thousands group.
+// For an image-only amount we can only check the reference to an actual scan.
+export function groundedAmounts(
+  amounts: (Amount & { scanPage: number | null })[],
+  pages: (Page & { number: number })[],
+): Amount[] {
+  const text = pages.map((p) => p.text).join('\n')
+  return amounts
+    .filter(({ value, scanPage }) => {
+      if (scanPage !== null && pages.some((p) => p.number === scanPage && p.scan)) return true
+      const [integer, fraction] = Math.abs(value).toString().split('.')
+      if (!/^\d+$/u.test(integer)) return false
+      const groups = integer.replace(/\B(?=(\d{3})+(?!\d))/gu, '[ .,\\u2019\\x27]?')
+      const decimal = fraction ? '[.,]' + fraction + '0*' : '(?:[.,]0{1,2})?'
+      const sign = value < 0 ? '[-−] ?' : '(?<![-−])'
+      return new RegExp(
+        '(?<![0-9.,])(?<![0-9] )' + sign + groups + decimal + '(?![0-9]|[.,][0-9]| *%)',
+        'u',
+      ).test(text)
+    })
+    .map(({ value, currency, context }) => ({ value, currency, context }))
+}
+
+// Keep explicit currency codes that may disappear when the model summarizes a price list.
+export function includeQuotedAmounts(result: Findings, pages: Page[]) {
+  const amounts = result.amounts.filter(({ context, value }) => {
+    if (/\(\s*%/u.test(context) || /^liczba (?:osób|użytkowników|sztuk)/iu.test(context))
+      return false
+    const percent = context.match(/(\d+(?:[.,]\d+)?)\s*%/u)
+    if (!percent) return true
+    const rate = Number(percent[1].replace(',', '.'))
+    return value !== rate && value !== rate / 100
+  })
+  const currencies = new Set(Intl.supportedValuesOf('currency'))
+  const known = new Set(amounts.map((a) => a.currency + ' ' + a.value))
+  const money =
+    /(?<![\d.,-])(?<!\d )(\d{1,3}(?: \d{3}){1,4}|\d{1,15})([.,]\d{2})? +([A-Z]{3}|zł)(?!\p{L})/gu
+  for (const [index, { text }] of pages.entries()) {
+    for (const match of text.matchAll(money)) {
+      const before =
+        text
+          .slice(Math.max(0, match.index - 65), match.index)
+          .split('\n')
+          .at(-1) ?? ''
+      // Keep local-currency invoice totals without expanding every price-list line.
+      if (match[3] === 'zł' && !/(do zapłaty|razem|suma|należność|łącznie)[: ]*$/iu.test(before))
+        continue
+      const currency = match[3] === 'zł' ? 'PLN' : match[3]
+      const value = Number(match[1].replaceAll(' ', '') + (match[2] ?? '').replace(',', '.'))
+      const key = currency + ' ' + value
+      if (
+        !currencies.has(currency) ||
+        known.has(key) ||
+        !Number.isSafeInteger(Math.round(value * 100))
+      )
+        continue
+      const after = text.slice(match.index + match[0].length).trimStart()
+      const tax = after.match(/^(netto|brutto)\b/iu)?.[0]
+      const label = before.match(
+        /(?:^|\s)(do zapłaty|razem|suma|należność|łącznie|budżet|rekompensat[ay]|abonament|koszt|cena|total|amount due|price)(?: w (?:maksymalnej )?wysokości)?[: ]*$/iu,
+      )?.[1]
+      const page = { pl: 'Strona', en: 'Page', de: 'Seite' }[result.document.language ?? ''] ?? '§'
+      const context = [label, tax, page + ' ' + (index + 1)].filter(Boolean).join(' · ')
+      amounts.push({ value, currency, context })
+      known.add(key)
+      if (known.size >= 200) return { ...result, amounts }
+    }
+  }
+  return { ...result, amounts }
+}

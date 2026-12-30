@@ -1,3 +1,4 @@
+import { includeQuotedAmounts, dedupeAmounts } from './money.js'
 import { z } from 'zod'
 import type { Findings, Page } from '../src/lib/schema.js'
 
@@ -78,15 +79,10 @@ function distinctFacts<T extends { context: string }>(facts: T[], key: (item: T)
   const unique = new Map<string, T>()
   for (const fact of facts) {
     const context = compact(fact.context)
-    // Keep distinct fees and time periods even if the numeric values coincide.
-    const normalized = context
-      .toLowerCase()
-      .replace(/\s*\(przed aneksem\)/gu, '')
-      .replace(/\bza utrzymanie\b/gu, '')
-      .replace(/[.,;:]+$/gu, '')
-      .trim()
+    // A qualified version of the same label can replace its shorter form.
+    const normalized = context.toLowerCase().replace(/[.,;:]+$/gu, '')
     const id = key(fact) + ':' + normalized
-    if (!unique.has(id) || context.includes('(przed aneksem)')) unique.set(id, { ...fact, context })
+    if (!unique.has(id)) unique.set(id, { ...fact, context })
   }
   return [...unique.values()]
 }
@@ -107,64 +103,13 @@ export function merge(summary: Findings, parts: Findings[]): Findings {
       people: unique(parts.flatMap((p) => p.entities.people)),
       organizations: unique(parts.flatMap((p) => p.entities.organizations)),
     },
-    amounts: distinctFacts(
-      parts.flatMap((p) => p.amounts),
-      (a) => a.value + a.currency,
-    ),
+    amounts: dedupeAmounts(parts.flatMap((p) => p.amounts)),
     dates: distinctFacts(
       parts.flatMap((p) => p.dates),
       (d) => d.date,
     ),
     keywords: unique(parts.flatMap((p) => p.keywords)),
   }
-}
-
-// Keep explicit currency codes that may disappear when the model summarizes a price list.
-export function includeQuotedAmounts(result: Findings, pages: Page[]) {
-  const amounts = result.amounts.filter(({ context, value }) => {
-    if (/\(\s*%/u.test(context) || /^liczba (?:osób|użytkowników|sztuk)/iu.test(context))
-      return false
-    const percent = context.match(/(\d+(?:[.,]\d+)?)\s*%/u)
-    if (!percent) return true
-    const rate = Number(percent[1].replace(',', '.'))
-    return value !== rate && value !== rate / 100
-  })
-  const currencies = new Set(Intl.supportedValuesOf('currency'))
-  const known = new Set(amounts.map((a) => a.currency + ' ' + a.value))
-  const money =
-    /(?<![\d.,-])(?<!\d )(\d{1,3}(?: \d{3}){1,4}|\d{1,15})([.,]\d{2})? +([A-Z]{3}|zł)(?!\p{L})/gu
-  for (const [index, { text }] of pages.entries()) {
-    for (const match of text.matchAll(money)) {
-      const before =
-        text
-          .slice(Math.max(0, match.index - 65), match.index)
-          .split('\n')
-          .at(-1) ?? ''
-      // Keep local-currency invoice totals without expanding every price-list line.
-      if (match[3] === 'zł' && !/(do zapłaty|razem|suma|należność|łącznie)[: ]*$/iu.test(before))
-        continue
-      const currency = match[3] === 'zł' ? 'PLN' : match[3]
-      const value = Number(match[1].replaceAll(' ', '') + (match[2] ?? '').replace(',', '.'))
-      const key = currency + ' ' + value
-      if (
-        !currencies.has(currency) ||
-        known.has(key) ||
-        !Number.isSafeInteger(Math.round(value * 100))
-      )
-        continue
-      const after = text.slice(match.index + match[0].length).trimStart()
-      const tax = after.match(/^(netto|brutto)\b/iu)?.[0]
-      const label = before.match(
-        /(?:^|\s)(do zapłaty|razem|suma|należność|łącznie|budżet|rekompensat[ay]|abonament|koszt|cena|total|amount due|price)(?: w (?:maksymalnej )?wysokości)?[: ]*$/iu,
-      )?.[1]
-      const page = { pl: 'Strona', en: 'Page', de: 'Seite' }[result.document.language ?? ''] ?? '§'
-      const context = [label, tax, page + ' ' + (index + 1)].filter(Boolean).join(' · ')
-      amounts.push({ value, currency, context })
-      known.add(key)
-      if (known.size >= 200) return { ...result, amounts }
-    }
-  }
-  return { ...result, amounts }
 }
 
 const isoDate = z.iso.date()

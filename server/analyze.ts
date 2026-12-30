@@ -1,3 +1,4 @@
+import { groundedAmounts } from './money.js'
 import { getVercelOidcToken } from '@vercel/oidc'
 import { z } from 'zod'
 import { modelResult, type Page, type Findings } from '../src/lib/schema.js'
@@ -14,7 +15,19 @@ const singleResult = modelResult.extend({
   summary: modelResult.shape.summary.describe(
     'Jeżeli dokument zawiera zmiany, podaj w podsumowaniu poprzednie i nowe wartości oraz kiedy każda zmiana obowiązuje.',
   ),
-  amounts: modelResult.shape.amounts
+  amounts: z
+    .array(
+      modelResult.shape.amounts.element.extend({
+        scanPage: z
+          .number()
+          .int()
+          .positive()
+          .nullable()
+          .describe(
+            'Numer strony z obrazem tylko dla kwoty widocznej wyłącznie na skanie. Dla tekstu null.',
+          ),
+      }),
+    )
     .max(30)
     .describe(
       'Zacznij od obowiązujących i zmienionych kwot. W kontekście podaj od kiedy lub do kiedy obowiązuje każda stawka.',
@@ -70,7 +83,7 @@ async function extract(
   const token = await getVercelOidcToken().catch(() => {
     throw new GatewayError('OIDC')
   })
-  return validated(async (correction) => {
+  const result = await validated(async (correction) => {
     const response = await fetch('https://ai-gateway.vercel.sh/v1/chat/completions', {
       method: 'POST',
       signal,
@@ -101,6 +114,7 @@ async function extract(
     if (!response.ok) throw new GatewayError(String(response.status))
     return response.json().catch(() => null)
   })
+  return { ...result, amounts: groundedAmounts(result.amounts, pages) }
 }
 
 export async function analyze(pages: Page[]): Promise<Findings> {
