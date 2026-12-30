@@ -12,7 +12,7 @@ Przeciągnij PDF albo wybierz go z dysku. W wyniku znajdziesz podsumowanie, najw
 2. `src/lib/pdf.ts` uruchamia PDF.js w przeglądarce. Import workera przez Vite z `?url` uwzględnia prefiks Pages. Strona z mniej niż 20 znakami staje się dodatkowo plikiem JPEG o dłuższym boku 1800 px.
 3. `src/api/analyze.ts` wysyła tekst i skany przez HTTPS. Nazwa pliku i liczba stron w wyniku pochodzą z przeglądarki. Serwer nie potrzebuje binarnego PDF.
 4. `api/analyze.ts` sprawdza źródło żądania, limity i schemat. Funkcja Vercel uzyskuje krótkotrwały token OIDC dla AI Gateway. Nie trzeba tworzyć stałego klucza modelu.
-5. `server/document.ts` usuwa rozpoznane polecenia skierowane do AI. `server/analyze.ts` oddziela dane znacznikami z losowym UUID, wysyła je jako wiadomość użytkownika i przekazuje Gemini 3.1 Flash Lite schemat JSON. Model nie ma narzędzi. Serwer sprawdza wynik w Zod i powtarza generowanie raz przy błędnej strukturze.
+5. `server/document.ts` usuwa rozpoznane polecenia skierowane do AI. `server/analyze.ts` oddziela dane znacznikami z losowym UUID, wysyła je jako wiadomość użytkownika i przekazuje Gemini 2.5 Flash Lite schemat JSON. Model nie ma narzędzi. Serwer sprawdza wynik w Zod i powtarza generowanie raz przy błędnej strukturze.
 6. Do 48 tys. znaków jedna analiza zachowuje cały kontekst. Większe dokumenty są dzielone i analizowane fragmentami. Model tworzy wspólny opis, a kod scala listy szczegółów i usuwa identyczne wpisy.
 7. `src/lib/schema.ts` sprawdza dane także przed wyświetleniem. Zdania podsumowania są łączone w jeden tekst. `src/components/Results.tsx` renderuje wynik i tworzy plik JSON. `src/lib/history.ts` przechowuje do pięciu wyników w localStorage. Historię można wyczyścić.
 

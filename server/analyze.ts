@@ -43,7 +43,7 @@ async function extract(pages: Page[], signal: AbortSignal, synthesis = false) {
       signal,
       headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
       body: JSON.stringify({
-        model: 'google/gemini-3.1-flash-lite',
+        model: 'google/gemini-2.5-flash-lite',
         temperature: 0,
         max_tokens: 4800,
         messages: [
