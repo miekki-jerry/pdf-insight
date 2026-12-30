@@ -70,17 +70,51 @@ export function split(pages: Page[], size = 48_000) {
   return chunks
 }
 
+function compact(text: string) {
+  return text.replace(/\s+/gu, ' ').trim()
+}
+
+function distinctFacts<T extends { context: string }>(facts: T[], key: (item: T) => string) {
+  const unique = new Map<string, T>()
+  for (const fact of facts) {
+    const context = compact(fact.context)
+    // Keep distinct fees and time periods even if the numeric values coincide.
+    const normalized = context
+      .toLowerCase()
+      .replace(/\s*\(przed aneksem\)/gu, '')
+      .replace(/\bza utrzymanie\b/gu, '')
+      .replace(/[.,;:]+$/gu, '')
+      .trim()
+    const id = key(fact) + ':' + normalized
+    if (!unique.has(id) || context.includes('(przed aneksem)')) unique.set(id, { ...fact, context })
+  }
+  return [...unique.values()]
+}
+
 export function merge(summary: Findings, parts: Findings[]): Findings {
-  const unique = <T>(values: T[]) =>
-    Array.from(new Map(values.map((v) => [JSON.stringify(v), v])).values())
+  function unique(values: string[]) {
+    const seen = new Set<string>()
+    return values.map(compact).filter((v) => {
+      const key = v.toLowerCase()
+      if (seen.has(key)) return false
+      seen.add(key)
+      return true
+    })
+  }
   return {
     ...summary,
     entities: {
       people: unique(parts.flatMap((p) => p.entities.people)),
       organizations: unique(parts.flatMap((p) => p.entities.organizations)),
     },
-    amounts: unique(parts.flatMap((p) => p.amounts)),
-    dates: unique(parts.flatMap((p) => p.dates)),
+    amounts: distinctFacts(
+      parts.flatMap((p) => p.amounts),
+      (a) => a.value + a.currency,
+    ),
+    dates: distinctFacts(
+      parts.flatMap((p) => p.dates),
+      (d) => d.date,
+    ),
     keywords: unique(parts.flatMap((p) => p.keywords)),
   }
 }
@@ -99,7 +133,7 @@ export function includeQuotedAmounts(result: Findings, pages: Page[]) {
   const known = new Set(amounts.map((a) => a.currency + ' ' + a.value))
   const money =
     /(?<![\d.,-])(?<!\d )(\d{1,3}(?: \d{3}){1,4}|\d{1,15})([.,]\d{2})? +([A-Z]{3}|zł)(?!\p{L})/gu
-  for (const { text } of pages) {
+  for (const [index, { text }] of pages.entries()) {
     for (const match of text.matchAll(money)) {
       const before =
         text
@@ -118,9 +152,13 @@ export function includeQuotedAmounts(result: Findings, pages: Page[]) {
         !Number.isSafeInteger(Math.round(value * 100))
       )
         continue
-      const excerpt =
-        match.index > 65 && before.length === 65 ? before.replace(/^\S+\s*/u, '… ') : before
-      const context = (excerpt + match[0]).trim()
+      const after = text.slice(match.index + match[0].length).trimStart()
+      const tax = after.match(/^(netto|brutto)\b/iu)?.[0]
+      const label = before.match(
+        /(?:^|\s)(do zapłaty|razem|suma|należność|łącznie|budżet|rekompensat[ay]|abonament|koszt|cena|total|amount due|price)(?: w (?:maksymalnej )?wysokości)?[: ]*$/iu,
+      )?.[1]
+      const page = { pl: 'Strona', en: 'Page', de: 'Seite' }[result.document.language ?? ''] ?? '§'
+      const context = [label, tax, page + ' ' + (index + 1)].filter(Boolean).join(' · ')
       amounts.push({ value, currency, context })
       known.add(key)
       if (known.size >= 200) return { ...result, amounts }
@@ -130,16 +168,21 @@ export function includeQuotedAmounts(result: Findings, pages: Page[]) {
 }
 
 const isoDate = z.iso.date()
-// A month in a Polish report (e.g. "maj 2025") does not imply the first day.
+// A month in a report does not imply the first day.
 export function filterMonthlyDates(result: Findings, pages: Page[]) {
-  if (result.document.language !== 'pl') return result
+  const locale = result.document.language
+  if (locale !== 'pl' && locale !== 'en') return result
   const text = pages
     .map((p) => p.text)
     .join('\n')
     .toLowerCase()
     .replace(/\s+/gu, ' ')
-  const month = new Intl.DateTimeFormat('pl', { month: 'long', year: 'numeric', timeZone: 'UTC' })
-  const full = new Intl.DateTimeFormat('pl', {
+  const month = new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : 'pl', {
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  })
+  const full = new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : 'pl', {
     day: 'numeric',
     month: 'long',
     year: 'numeric',
@@ -148,21 +191,45 @@ export function filterMonthlyDates(result: Findings, pages: Page[]) {
   const dates = result.dates.filter(({ date }) => {
     if (!date.endsWith('-01')) return true
     const time = new Date(date)
-    if (!text.includes(month.format(time))) return true
+    if (!text.includes(month.format(time).toLowerCase())) return true
     const [y, m] = date.split('-')
     return (
       text.includes(date) ||
-      new RegExp('(?:^|[^0-9])0?' + full.format(time)).test(text) ||
+      (locale === 'en' &&
+        new RegExp(
+          new Intl.DateTimeFormat('en', { month: 'long', timeZone: 'UTC' })
+            .format(time)
+            .toLowerCase() +
+            ' 0?1(?:st)?,? ' +
+            y,
+        ).test(text)) ||
+      new RegExp('(?:^|[^0-9])0?' + full.format(time).toLowerCase()).test(text) ||
       new RegExp('(?:^|[^0-9])0?1[./-]0?' + Number(m) + '[./-]' + y).test(text)
     )
   })
   // A rate's effective date may only be present in its description.
   for (const { context } of result.amounts) {
-    for (const match of context.matchAll(/\b(\d{1,2})\.(\d{1,2})\.(\d{4})\b/gu)) {
-      const date = match[3] + '-' + match[2].padStart(2, '0') + '-' + match[1].padStart(2, '0')
+    for (const match of context.matchAll(
+      /\b(?:\d{4}-\d{2}-\d{2}|(\d{1,2})\.(\d{1,2})\.(\d{4}))\b/gu,
+    )) {
+      const date = !match[3]
+        ? match[0]
+        : match[3] + '-' + match[2].padStart(2, '0') + '-' + match[1].padStart(2, '0')
       if (isoDate.safeParse(date).success && !dates.some((d) => d.date === date))
         dates.push({ date, context })
     }
   }
   return { ...result, dates }
+}
+
+export function normalizeFindings(result: Findings, pages: Page[]) {
+  const checked = filterMonthlyDates(includeQuotedAmounts(result, pages), pages)
+  return {
+    ...checked,
+    summary: checked.summary.map((sentence) => {
+      const clean = compact(sentence).replace(/ +([,.;:!?])/gu, '$1')
+      return /[.!?…。！？]["”»]?$/u.test(clean) ? clean : clean + '.'
+    }),
+    dates: checked.dates.sort((a, b) => a.date.localeCompare(b.date)),
+  }
 }

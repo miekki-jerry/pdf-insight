@@ -74,7 +74,7 @@ it('recognizes PLN invoice totals without confusing line-wrapped amounts with se
   const text = 'Cena pakietu 9\n300,00 zł\nDo zapłaty: 1 270,55 zł'
   const result = includeQuotedAmounts({ ...sample, amounts: [] }, [{ text }])
   expect(result.amounts).toEqual([
-    { value: 1270.55, currency: 'PLN', context: 'Do zapłaty: 1 270,55 zł' },
+    { value: 1270.55, currency: 'PLN', context: 'Do zapłaty · Strona 1' },
   ])
 })
 it('does not turn a monthly statistic into a specific date', () => {
@@ -110,4 +110,46 @@ it('detects the dominant language without forcing a guess on scans', () => {
   expect(detectLanguage([{ text: 'Der Vertrag ist für die Parteien und den Kunden.' }])).toBe('de')
   expect(detectLanguage([{ text: '' }])).toBeUndefined()
   expect(detectLanguage([{ text: 'Résumé du rapport' }])).toBeUndefined()
+})
+import { normalizeFindings } from '../server/document'
+
+it('normalizes names and repeated facts without losing different obligations', () => {
+  const part = {
+    ...sample,
+    entities: { people: ['Ala Kot', 'ALA  KOT'], organizations: ['ABC', 'abc'] },
+    keywords: ['SaaS', 'saas'],
+    amounts: [
+      'Abonament miesięczny netto za utrzymanie',
+      'Abonament miesięczny netto (przed aneksem)',
+      'Kara',
+    ].map((context) => ({ context, value: 500, currency: 'PLN' })),
+    dates: ['Start', 'START.', 'Wystawienie'].map((context) => ({ context, date: '2027-01-03' })),
+  }
+  const r = merge(sample, [part])
+  expect(r.entities).toEqual({ people: ['Ala Kot'], organizations: ['ABC'] })
+  expect(r.keywords).toEqual(['SaaS'])
+  expect(r.amounts).toHaveLength(2)
+  expect(r.dates).toHaveLength(2)
+})
+it('uses labels and page references instead of broken excerpts', () => {
+  const r = includeQuotedAmounts(sample, [
+    { text: 'Długi opis projektu i budżet w maksymalnej wysokości 200 PLN netto (246 PLN brutto)' },
+  ])
+  expect(r.amounts.slice(1).map((a) => a.context)).toEqual([
+    'budżet · netto · Strona 1',
+    'brutto · Strona 1',
+  ])
+})
+it('sorts dates, skips English month labels and formats sentences', () => {
+  const result = {
+    ...sample,
+    document: { ...sample.document, language: 'en' },
+    summary: ['First  sentence .', 'Next', 'Why ?'],
+    dates: ['2025-06-02', '2025-05-01', '2025-03-04'].map((date) => ({ date, context: 'Report' })),
+  }
+  const r = normalizeFindings(result, [{ text: 'May 2025' }])
+  expect(r.dates.map((d) => d.date)).toEqual(['2025-03-04', '2025-06-02'])
+  expect(r.summary).toEqual(['First sentence.', 'Next.', 'Why?'])
+  for (const text of ['May 2025 and May 1, 2025', 'May 2025 and 1 May 2025'])
+    expect(filterMonthlyDates(result, [{ text }]).dates).toHaveLength(3)
 })
