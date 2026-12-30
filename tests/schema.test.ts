@@ -99,3 +99,15 @@ it('discards percentages masquerading as prices while retaining a monetary depos
   expect(filtered.amounts).toEqual([result.amounts[2]])
   expect(filterMonthlyDates(filtered, []).dates[0].date).toBe('2027-05-01')
 })
+
+import { detectLanguage } from '../server/document'
+
+it('detects the dominant language without forcing a guess on scans', () => {
+  const pl = 'Umowa jest zawarta przez strony na okres od maja do czerwca. '
+  const en = 'The parties to this agreement shall pay for the service.'
+  expect(detectLanguage([{ text: pl.repeat(3) }, { text: en }])).toBe('pl')
+  expect(detectLanguage([{ text: en }])).toBe('en')
+  expect(detectLanguage([{ text: 'Der Vertrag ist für die Parteien und den Kunden.' }])).toBe('de')
+  expect(detectLanguage([{ text: '' }])).toBeUndefined()
+  expect(detectLanguage([{ text: 'Résumé du rapport' }])).toBeUndefined()
+})

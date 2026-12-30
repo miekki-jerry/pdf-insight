@@ -22,6 +22,37 @@ export function clean(text: string) {
     .trim()
 }
 
+// Weak signals, unfamiliar languages and scans stay with the model.
+export function detectLanguage(pages: Page[]) {
+  const words =
+    pages
+      .map((p) => p.text)
+      .join(' ')
+      .toLowerCase()
+      .match(/\p{L}+/gu) ?? []
+  const markers = {
+    pl: 'oraz jest się przez dla nie do na od przy że lub jako będzie dnia umowa strony',
+    en: 'the and is are shall with from for this that under agreement parties of to',
+    de: 'der die das und ist sind für von mit den dem bei oder auf wird vertrag',
+  }
+  const scores = Object.entries(markers)
+    .map(([code, list]) => {
+      const terms = new Set(list.split(' '))
+      const hits = words.filter((w) => terms.has(w))
+      const accents = code === 'pl' ? words.filter((w) => /[ąćęłńśźż]/u.test(w)).length : 0
+      return {
+        code,
+        score: hits.length + Math.min(hits.length, accents),
+        distinct: new Set(hits).size,
+      }
+    })
+    .sort((a, b) => b.score - a.score)
+  const [first, second] = scores
+  return first.distinct >= 3 && first.score >= Math.max(5, words.length * 0.035, second.score * 1.5)
+    ? first.code
+    : undefined
+}
+
 export function split(pages: Page[], size = 48_000) {
   const chunks: (Page & { number: number })[][] = [[]]
   let used = 0
