@@ -98,7 +98,8 @@ it('discards percentages masquerading as prices while retaining a monetary depos
   }
   const filtered = includeQuotedAmounts(result, [])
   expect(filtered.amounts).toEqual([result.amounts[2]])
-  expect(filterMonthlyDates(filtered, []).dates[0].date).toBe('2027-05-01')
+  expect(filterMonthlyDates(filtered, []).dates).toEqual([])
+  expect(filterMonthlyDates(filtered, [{ text: '1 maja 2027' }]).dates[0].date).toBe('2027-05-01')
 })
 
 import { detectLanguage } from '../server/document'
@@ -205,4 +206,18 @@ it('requires matching currency and rejects truncated groups in broken lines', ()
   expect(
     includeQuotedAmounts({ ...sample, amounts: [] }, pages).amounts.map((a) => a.value),
   ).not.toContain(300)
+})
+it('does not reintroduce an inferred day through metadata or amount context', () => {
+  const date = '2027-04-01'
+  const r = filterMonthlyDates(
+    {
+      ...sample,
+      document: { ...sample.document, date },
+      dates: [{ date, context: 'Raport' }],
+      amounts: [{ ...sample.amounts[0], context: 'od 2027-04-01' }],
+    },
+    [{ text: 'W kwietniu 2027' }],
+  )
+  expect(r.document.date).toBeNull()
+  expect(r.dates).toEqual([])
 })

@@ -128,36 +128,31 @@ export function filterMonthlyDates(result: Findings, pages: Page[]) {
     .join('\n')
     .toLowerCase()
     .replace(/\s+/gu, ' ')
-  const month = new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : 'pl', {
-    month: 'long',
-    year: 'numeric',
-    timeZone: 'UTC',
-  })
   const full = new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : 'pl', {
     day: 'numeric',
     month: 'long',
     year: 'numeric',
     timeZone: 'UTC',
   })
-  const dates = result.dates.filter(({ date }) => {
-    if (!date.endsWith('-01')) return true
-    const time = new Date(date)
-    if (!text.includes(month.format(time).toLowerCase())) return true
-    const [y, m] = date.split('-')
-    return (
-      text.includes(date) ||
-      (locale === 'en' &&
-        new RegExp(
-          new Intl.DateTimeFormat('en', { month: 'long', timeZone: 'UTC' })
-            .format(time)
-            .toLowerCase() +
-            ' 0?1(?:st)?,? ' +
-            y,
-        ).test(text)) ||
-      new RegExp('(?:^|[^0-9])0?' + full.format(time).toLowerCase()).test(text) ||
-      new RegExp('(?:^|[^0-9])0?1[./-]0?' + Number(m) + '[./-]' + y).test(text)
-    )
+  const us = new Intl.DateTimeFormat('en-US', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
   })
+  function confirmed(date: string) {
+    const time = new Date(date)
+    const [y, m, d] = date.split('-')
+    const day = '0?' + Number(d)
+    const month = '0?' + Number(m)
+    const numeric = day + '[./-]' + month + '[./-]' + y
+    const named = full.format(time).toLowerCase()
+    const american = us.format(time).toLowerCase().replace(',', '(?:st|nd|rd|th)?,?')
+    const patterns = [date, numeric, '0?' + named]
+    if (locale === 'en') patterns.push(american, month + '/' + day + '/' + y)
+    return new RegExp('(?:^|[^0-9])(?:' + patterns.join('|') + ')(?![0-9])', 'u').test(text)
+  }
+  const dates = result.dates.filter(({ date }) => !date.endsWith('-01') || confirmed(date))
   // A rate's effective date may only be present in its description.
   for (const { context } of result.amounts) {
     for (const match of context.matchAll(
@@ -166,11 +161,13 @@ export function filterMonthlyDates(result: Findings, pages: Page[]) {
       const date = !match[3]
         ? match[0]
         : match[3] + '-' + match[2].padStart(2, '0') + '-' + match[1].padStart(2, '0')
-      if (isoDate.safeParse(date).success && !dates.some((d) => d.date === date))
+      if (isoDate.safeParse(date).success && confirmed(date) && !dates.some((d) => d.date === date))
         dates.push({ date, context })
     }
   }
-  return { ...result, dates }
+  const document = { ...result.document }
+  if (document.date?.endsWith('-01') && !confirmed(document.date)) document.date = null
+  return { ...result, document, dates }
 }
 
 export function normalizeFindings(result: Findings, pages: Page[]) {
