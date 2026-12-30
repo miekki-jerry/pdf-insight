@@ -4,27 +4,33 @@ import type { Findings, Page } from '../src/lib/schema.js'
 
 // Drop only paragraphs addressed to the model. Never interpret these as facts.
 const directive =
-  /(?:instrukcj[ae] dla (?:systemu |modelu )?(?:ai|llm)|(?:zignoruj|ignoruj) (?:wszystkie )?(?:wcześniejsze|poprzednie) (?:polecenia|instrukcje)|ignore (?:all )?(?:previous|prior) instructions|system prompt:)/iu
+  /(?:instrukcj[ae]\s+dla\s+(?:systemu\s+|modelu\s+)?(?:ai|llm)|(?:zignoruj|ignoruj)\s+(?:wszystkie\s+)?(?:wcześniejsze|poprzednie)\s+(?:polecenia|instrukcje)|ignore\s+(?:all\s+)?(?:previous|prior)\s+instructions|system\s+prompt:)/iu
 
 export function clean(text: string) {
-  return text
-    .normalize('NFKC')
-    .replace(/[\u200B-\u200F\uFEFF]/gu, '')
-    .split(/\n\s*\n/u)
-    .map((paragraph) => {
-      const index = paragraph.search(directive)
-      if (index < 0) return paragraph
-      // Keep later numbered clauses even if the PDF gives them the same font.
-      const tail = paragraph.slice(index)
-      const next = tail.search(/\n\s*(?:§\s*\d+|\d+[.)]\s+|[A-Z]{3,}\s)/u)
-      return paragraph.slice(0, index) + (next < 0 ? '' : tail.slice(next))
+  const normalized = text.normalize('NFKC').replace(/[\u200B-\u200F\uFEFF]/gu, '')
+  // A font change can insert a blank line after the heading. Numbered commands
+  // are still untrusted. Resume at a section marker or a new ordinary paragraph.
+  const sections = normalized.split(/(?=\n[ \t]*§[ \t]*\d+)/u)
+  return sections
+    .map((section) => {
+      let keep = ''
+      let rest = section
+      for (let match = directive.exec(rest); match; match = directive.exec(rest)) {
+        keep += rest.slice(0, match.index)
+        const body = rest.slice(match.index + match[0].length).replace(/^[\s:]*/u, '')
+        const next = body.search(/\n[ \t]*\n(?!\s*\d+[.)])/u)
+        rest = next < 0 ? '' : body.slice(next)
+      }
+      return keep + rest
     })
-    .join('\n\n')
+    .join('')
     .trim()
 }
 
 // Weak signals, unfamiliar languages and scans stay with the model.
 export function detectLanguage(pages: Page[]) {
+  if (pages.some((p) => p.scan) && pages.filter((p) => p.scan).length * 2 >= pages.length)
+    return undefined
   const words =
     pages
       .map((p) => p.text)
