@@ -79,11 +79,42 @@ export function includeQuotedAmounts(result: Findings, pages: Page[]) {
         !Number.isSafeInteger(Math.round(value * 100))
       )
         continue
-      const context = (before + match[0]).trim()
+      const excerpt =
+        match.index > 65 && before.length === 65 ? before.replace(/^\S+\s*/u, '… ') : before
+      const context = (excerpt + match[0]).trim()
       amounts.push({ value, currency, context })
       known.add(key)
       if (known.size >= 200) return { ...result, amounts }
     }
   }
   return { ...result, amounts }
+}
+
+// A month in a Polish report (e.g. "maj 2025") does not imply the first day.
+export function filterMonthlyDates(result: Findings, pages: Page[]) {
+  if (result.document.language !== 'pl') return result
+  const text = pages
+    .map((p) => p.text)
+    .join('\n')
+    .toLowerCase()
+    .replace(/\s+/gu, ' ')
+  const month = new Intl.DateTimeFormat('pl', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+  const full = new Intl.DateTimeFormat('pl', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  })
+  const dates = result.dates.filter(({ date }) => {
+    if (!date.endsWith('-01')) return true
+    const time = new Date(date)
+    if (!text.includes(month.format(time))) return true
+    const [y, m] = date.split('-')
+    return (
+      text.includes(date) ||
+      new RegExp('(?:^|[^0-9])0?' + full.format(time)).test(text) ||
+      new RegExp('(?:^|[^0-9])0?1[./-]0?' + Number(m) + '[./-]' + y).test(text)
+    )
+  })
+  return { ...result, dates }
 }

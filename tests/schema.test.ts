@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { analysis, modelResult, input } from '../src/lib/schema'
-import { split, merge, clean, includeQuotedAmounts } from '../server/document'
+import { split, merge, clean, includeQuotedAmounts, filterMonthlyDates } from '../server/document'
 
 import { sample } from './sample'
 it('requires client metadata and string summary for export', () => {
@@ -76,4 +76,13 @@ it('recognizes PLN invoice totals without confusing line-wrapped amounts with se
   expect(result.amounts).toEqual([
     { value: 1270.55, currency: 'PLN', context: 'Do zapłaty: 1 270,55 zł' },
   ])
+})
+it('does not turn a monthly statistic into a specific date', () => {
+  const result = { ...sample, dates: [{ date: '2025-05-01', context: 'statystyka' }] }
+  expect(filterMonthlyDates(result, [{ text: 'Maj 2025 99,9%' }]).dates).toEqual([])
+  for (const date of ['1 maja 2025', '01.05.2025', '2025-05-01']) {
+    expect(filterMonthlyDates(result, [{ text: 'maj 2025 99% od ' + date }]).dates).toEqual(
+      result.dates,
+    )
+  }
 })
