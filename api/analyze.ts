@@ -33,7 +33,7 @@ export default {
     if (request.method !== 'POST') return fail(405, 'Użyj POST.')
     if (request.headers.get('content-type')?.split(';')[0] !== 'application/json')
       return fail(415, 'Nieprawidłowy format danych.')
-    const ip = request.headers.get('x-vercel-forwarded-for') ?? 'local'
+    const ip = request.headers.get('x-vercel-forwarded-for')?.split(',')[0].trim() || 'local'
     if (!allow(ip)) return fail(429, 'Limit analiz. Spróbuj za minutę.')
     const limit = 4_000_000
     if (Number(request.headers.get('content-length')) > limit) return fail(413, 'Za dużo danych.')
