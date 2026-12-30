@@ -52,3 +52,31 @@ export function merge(summary: Findings, parts: Findings[]): Findings {
     keywords: unique(parts.flatMap((p) => p.keywords)),
   }
 }
+
+// Keep explicit currency codes that may disappear when the model summarizes a price list.
+export function includeQuotedAmounts(result: Findings, pages: Page[]) {
+  const amounts = [...result.amounts]
+  const currencies = new Set(Intl.supportedValuesOf('currency'))
+  const known = new Set(amounts.map((a) => a.currency + ' ' + a.value))
+  const money = /(?<![\d.,-])(?<!\d )(\d{1,3}(?: \d{3}){1,4}|\d{1,15})([.,]\d{2})? +([A-Z]{3})\b/gu
+  for (const { text } of pages) {
+    for (const match of text.matchAll(money)) {
+      const currency = match[3]
+      const value = Number(match[1].replaceAll(' ', '') + (match[2] ?? '').replace(',', '.'))
+      const key = currency + ' ' + value
+      if (
+        !currencies.has(currency) ||
+        known.has(key) ||
+        !Number.isSafeInteger(Math.round(value * 100))
+      )
+        continue
+      const context = text
+        .slice(Math.max(0, match.index - 65), match.index + match[0].length)
+        .trim()
+      amounts.push({ value, currency, context })
+      known.add(key)
+      if (known.size >= 200) return { ...result, amounts }
+    }
+  }
+  return { ...result, amounts }
+}
