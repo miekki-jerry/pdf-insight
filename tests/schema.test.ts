@@ -2,15 +2,7 @@ import { expect, it } from 'vitest'
 import { analysis, modelResult, input } from '../src/lib/schema'
 import { split, merge, clean } from '../server/document'
 
-export const sample = {
-  document: { language: 'pl', type: 'oferta' as const, title: null, date: null },
-  summary: ['Raz.', 'Dwa.', 'Trzy.'],
-  keyPoints: ['a', 'b', 'c'],
-  entities: { organizations: [], people: [] },
-  amounts: [{ value: 12.45, currency: 'EUR', context: 'cena' }],
-  dates: [],
-  keywords: [],
-}
+import { sample } from './sample'
 it('requires client metadata and string summary for export', () => {
   expect(modelResult.safeParse(sample).success).toBe(true)
   expect(analysis.safeParse(sample).success).toBe(false)
