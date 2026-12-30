@@ -70,3 +70,10 @@ it('backs up explicitly quoted amounts after filtering directives', () => {
     [40, 'EUR'],
   ])
 })
+it('recognizes PLN invoice totals without confusing line-wrapped amounts with separate charges', () => {
+  const text = 'Cena pakietu 9\n300,00 zł\nDo zapłaty: 1 270,55 zł'
+  const result = includeQuotedAmounts({ ...sample, amounts: [] }, [{ text }])
+  expect(result.amounts).toEqual([
+    { value: 1270.55, currency: 'PLN', context: 'Do zapłaty: 1 270,55 zł' },
+  ])
+})

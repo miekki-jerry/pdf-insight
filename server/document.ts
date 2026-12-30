@@ -58,10 +58,19 @@ export function includeQuotedAmounts(result: Findings, pages: Page[]) {
   const amounts = [...result.amounts]
   const currencies = new Set(Intl.supportedValuesOf('currency'))
   const known = new Set(amounts.map((a) => a.currency + ' ' + a.value))
-  const money = /(?<![\d.,-])(?<!\d )(\d{1,3}(?: \d{3}){1,4}|\d{1,15})([.,]\d{2})? +([A-Z]{3})\b/gu
+  const money =
+    /(?<![\d.,-])(?<!\d )(\d{1,3}(?: \d{3}){1,4}|\d{1,15})([.,]\d{2})? +([A-Z]{3}|zł)(?!\p{L})/gu
   for (const { text } of pages) {
     for (const match of text.matchAll(money)) {
-      const currency = match[3]
+      const before =
+        text
+          .slice(Math.max(0, match.index - 65), match.index)
+          .split('\n')
+          .at(-1) ?? ''
+      // Keep local-currency invoice totals without expanding every price-list line.
+      if (match[3] === 'zł' && !/(do zapłaty|razem|suma|należność|łącznie)[: ]*$/iu.test(before))
+        continue
+      const currency = match[3] === 'zł' ? 'PLN' : match[3]
       const value = Number(match[1].replaceAll(' ', '') + (match[2] ?? '').replace(',', '.'))
       const key = currency + ' ' + value
       if (
@@ -70,9 +79,7 @@ export function includeQuotedAmounts(result: Findings, pages: Page[]) {
         !Number.isSafeInteger(Math.round(value * 100))
       )
         continue
-      const context = text
-        .slice(Math.max(0, match.index - 65), match.index + match[0].length)
-        .trim()
+      const context = (before + match[0]).trim()
       amounts.push({ value, currency, context })
       known.add(key)
       if (known.size >= 200) return { ...result, amounts }
