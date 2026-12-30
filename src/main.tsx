@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   ArrowUpFromLine,
@@ -34,10 +34,10 @@ function App() {
   const file = useRef<File | null>(null)
   const main = useRef<HTMLElement>(null)
 
-  function changeHistory(items: Analysis[]) {
-    setHistory(items)
-    setStorageError(!saveHistory(items))
-  }
+  const initialHistory = useRef(history)
+  useEffect(() => {
+    if (history !== initialHistory.current) setStorageError(!saveHistory(history))
+  }, [history])
   function open(item?: Analysis) {
     file.current = null
     setResult(item)
@@ -52,7 +52,7 @@ function App() {
     setProgress('Sprawdzam plik…')
     try {
       const item = await analyze(next, setProgress)
-      changeHistory([item, ...history].slice(0, 5))
+      setHistory((previous) => [item, ...previous].slice(0, 5))
       open(item)
     } catch (e) {
       setError(
@@ -184,7 +184,7 @@ function App() {
                   <button
                     disabled={Boolean(progress)}
                     className="link"
-                    onClick={() => changeHistory([])}
+                    onClick={() => setHistory([])}
                   >
                     Wyczyść historię
                   </button>
