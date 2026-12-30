@@ -5,9 +5,6 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-concurrency:
-  group: pages
-  cancel-in-progress: true
 
 jobs:
   lint:
@@ -47,6 +44,7 @@ jobs:
           path: dist
   deploy:
     needs: build
+    concurrency: pdf-insight-deploy
     permissions:
       pages: write
       id-token: write
