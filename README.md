@@ -1,6 +1,6 @@
 # PDF Insight
 
-[Otwórz demo](https://miekki-jerry.github.io/pdf-insight/) · [Jak korzystałem z AI](AI_LOG.md)
+[Otwórz demo](https://pdf-insight-murex.vercel.app/) · [GitHub Pages](https://miekki-jerry.github.io/pdf-insight/) · [Jak korzystałem z AI](AI_LOG.md)
 
 Przeciągnij PDF albo wybierz go z dysku. W wyniku znajdziesz podsumowanie, najważniejsze punkty, kwoty, daty, osoby i organizacje. Możesz obejrzeć i pobrać ten sam JSON. Używaj dokumentów bez poufnych danych.
 
@@ -38,14 +38,14 @@ npm run build
 
 ## Wdrożenie
 
-- Backend jest osobną funkcją w projekcie Vercel. Konfiguracja w `vercel.json`. Po zmianie serwera lub schematu wdróż go przez `vercel --prod`.
+- Backend jest osobną funkcją w projekcie Vercel. Konfiguracja w `vercel.json`. Na tym samym hoście działa kopia frontendu z adresem względnym /api/analyze. Żądania same-origin z tej kopii nie dostają uprawnień CORS. Po zmianie serwera lub schematu wdróż go przez `vercel --prod`.
 - Ustaw w GitHub Actions zmienną repozytorium `VITE_API_URL` na produkcyjny adres kończący się `/api/analyze`. W ustawieniach Pages wybierz GitHub Actions. Push na main uruchamia lint i testy, następnie build i deploy. Do Pages trafia wyłącznie `dist/`.
 - Przy zmianie nazwy repozytorium zmień `base` w Vite. Przy innym właścicielu zmień też dozwolony origin w API. Build tworzy `404.html` dla Pages.
 
 ## Ograniczenia
 
 - Jeden PDF do 10 MB, maksymalnie 100 stron, 120 tys. znaków i 4 strony rozpoznawane obrazowo. Żądanie API do 4 MB, każdy zakodowany obraz do 1 MB.
-- Rozpoznawanie skanów opiera się na modelu multimodalnym. Mały druk, złożone tabele i skany z częściową warstwą tekstową mogą dać niepełne wyniki. Model wybiera do 30 kwot i 18 dat na fragment. Przy łączeniu długiego dokumentu listy mogą być dłuższe. Model może pomylić fakty mimo prawidłowej struktury JSON. Sprawdź istotne dane w źródle.
+- Rozpoznawanie skanów opiera się na modelu multimodalnym. Mały druk, złożone tabele i skany z częściową warstwą tekstową mogą dać niepełne wyniki. Model wybiera do 30 kwot i 18 dat na fragment. Kod dodaje pominięte kwoty zapisane z kodem ISO oraz oznaczone sumy w złotych. Filtr dla polskich raportów odrzuca pierwszy dzień miesiąca, gdy w tekście występuje sam miesiąc i rok, bez potwierdzenia pełnej daty. Może pominąć datę widoczną wyłącznie na skanie, jeśli ten sam miesiąc widnieje w tekście. Przy łączeniu długiego dokumentu listy mogą być dłuższe. Model może pomylić fakty mimo prawidłowej struktury JSON. Sprawdź istotne dane w źródle.
 - Filtr poleceń jest heurystyczny i może pominąć zwykły tekst lub przepuścić nietypowe polecenie. CORS ogranicza przeglądarki do domeny demo. Produkcja ma regułę Vercel Firewall dla POST na /api/analyze (5 żądań na IP w stałym oknie 60 s). W nowym projekcie ustaw tę regułę osobno. Dodatkowy licznik w funkcji działa tylko w jednej instancji i zeruje się przy jej restarcie.
 - Czas zależy od obciążenia i dostępności limitów dostawcy. Serwer przerywa oczekiwanie na model po 26 sekundach. Obsługa błędu pozwala ponowić próbę.
 - Tekst i skany przetwarzają zewnętrzne usługi AI. Historia jest dostępna dla skryptów z tego samego originu, również innych projektów na tej samej domenie GitHub Pages.

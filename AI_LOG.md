@@ -21,10 +21,12 @@ Kod i testy powstały z pomocą Codex w OpenBot. Aplikacja używa osobnego model
 
 - Pierwszy wybór Gemini 3.1 Flash Lite zakończył się HTTP 403. W darmowym limicie bramki zadziałał Gemini 2.5 Flash Lite.
 - W pierwszym wyniku język miał kod pl, ale model napisał podsumowanie po angielsku i przypisał walutę liczbie użytkowników. Zmieniłem instrukcje dotyczące języka i odróżniania kwot od liczebności.
-- Do przeglądu kodu i wyniku produkcyjnego API użyłem GPT-6.3 Astra, Claude Opus 5.6 oraz Gemini 4 Neon. Wszystkie trzy wskazały, że model dopisał dzień do sześciu miesięcznych statystyk. Zastrzegłem, że data wymaga dnia wskazanego w źródle. W następnej próbie tych sześciu dat już nie było.
+- Do przeglądu kodu i wyniku produkcyjnego API użyłem GPT-6.3 Astra, Claude Opus 5.6 oraz Gemini 4 Neon. Wszystkie trzy wskazały, że model dopisał dzień do sześciu miesięcznych statystyk. Zastrzegłem, że data wymaga dnia wskazanego w źródle. W następnej próbie tych sześciu dat już nie było, ale w kolejnej jedna wróciła. Dodałem filtr dla niepełnych polskich dat i test regresji.
 - Model przekroczył sugerowaną liczbę wyników (53 kwoty i 24 daty). Limity na fragment są teraz w schemacie Zod przekazywanym do modelu. Po błędzie walidacji ponowienie wskazuje problematyczne pole. Nie obcinam gotowej listy od końca, ponieważ mogłoby to usunąć dane aneksu.
 - Astra zauważyła, że wyczyszczenie historii w trakcie analizy mogło przywrócić stare dane. Zablokowałem przyciski historii na czas żądania. Po uwagach Opus i Neon rozszerzyłem wykrywanie skanów ze stopką. Na poziomie Vercel dodałem limit współdzielony przez instancje. Szóste próbne żądanie w ciągu minuty zwróciło 429.
 - Wyłapanie konkretnej instrukcji w dokumencie testowym nie dowodzi odporności na wszystkie formy prompt injection. Model nadal wymaga kontroli człowieka.
+
+- Podczas prób model czasem zwracał ponad siedem punktów albo pomijał kwotę do zapłaty. Doprecyzowałem liczbę punktów i dodałem odczyt kwot z jawnym kodem waluty oraz sum faktur w złotych z oczyszczonego tekstu.
 
 ## Jak odtwarzać kontrolę
 
