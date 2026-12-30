@@ -46,6 +46,7 @@ export default {
       } catch (error) {
         if (error instanceof GatewayError) headers['X-Analysis-Status'] = error.message
         if (error instanceof InvalidResponse) {
+          headers['X-Analysis-Status'] = error.message
           return fail(502, 'AI dwukrotnie zwróciła niepoprawne dane. Spróbuj ponownie.')
         }
         return fail(503, 'Usługa analizy jest chwilowo niedostępna. Spróbuj ponownie.')
