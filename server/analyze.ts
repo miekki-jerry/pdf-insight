@@ -12,6 +12,7 @@ const completion = z.object({
   choices: z.array(z.object({ message: z.object({ content: z.string() }) })).min(1),
 })
 export class InvalidResponse extends Error {}
+export class GatewayError extends Error {}
 export async function validated(generate: () => Promise<unknown>) {
   for (let attempt = 0; attempt < 2; attempt++) {
     const response = await generate()
@@ -33,7 +34,9 @@ async function extract(pages: Page[], signal: AbortSignal, synthesis = false) {
     if (scan) content.push({ type: 'image_url', image_url: { url: scan } })
   })
   content.push({ type: 'text', text: '</document_data_' + id + '>' })
-  const token = await getVercelOidcToken()
+  const token = await getVercelOidcToken().catch(() => {
+    throw new GatewayError('OIDC')
+  })
   return validated(async () => {
     const response = await fetch('https://ai-gateway.vercel.sh/v1/chat/completions', {
       method: 'POST',
@@ -60,7 +63,24 @@ async function extract(pages: Page[], signal: AbortSignal, synthesis = false) {
         },
       }),
     })
-    if (!response.ok) throw new Error('Gateway HTTP ' + response.status)
+    if (!response.ok) {
+      const detail = await response.text()
+      const reason =
+        [
+          'credit',
+          'not available',
+          'not supported',
+          'schema',
+          'invalid',
+          'payment',
+          'authentication',
+          'free tier',
+          'not enabled',
+          'model',
+          'rate limit',
+        ].find((word) => detail.toLowerCase().includes(word)) ?? 'other'
+      throw new GatewayError(response.status + ' ' + reason)
+    }
     return response.json().catch(() => null)
   })
 }

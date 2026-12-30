@@ -1,5 +1,5 @@
 import { input } from '../src/lib/schema.js'
-import { analyze, InvalidResponse } from '../server/analyze.js'
+import { analyze, InvalidResponse, GatewayError } from '../server/analyze.js'
 
 const demo = 'https://miekki-jerry.github.io'
 const requests = new Map<string, number>()
@@ -21,7 +21,7 @@ export default {
     const origin = request.headers.get('origin')
     const local = process.env.VERCEL_ENV === 'development' && origin === 'http://localhost:5173'
     if (origin !== demo && !local) return new Response(null, { status: 403 })
-    const headers = {
+    const headers: Record<string, string> = {
       'Access-Control-Allow-Origin': origin ?? demo,
       'Access-Control-Allow-Methods': 'POST, OPTIONS',
       'Access-Control-Allow-Headers': 'Content-Type',
@@ -44,6 +44,7 @@ export default {
       try {
         return Response.json(await analyze(pages), { headers })
       } catch (error) {
+        if (error instanceof GatewayError) headers['X-Analysis-Status'] = error.message
         if (error instanceof InvalidResponse)
           return fail(502, 'AI dwukrotnie zwróciła niepoprawne dane. Spróbuj ponownie.')
         return fail(503, 'Usługa analizy jest chwilowo niedostępna. Spróbuj ponownie.')
