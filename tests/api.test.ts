@@ -60,3 +60,19 @@ it('keeps scan evidence and retries a malformed completion with sanitized input'
     send.mockRestore()
   }
 })
+it('sends a correction for excessive lists and accepts the corrected answer', async () => {
+  const generate = vi
+    .fn()
+    .mockResolvedValueOnce({
+      choices: [
+        {
+          message: {
+            content: JSON.stringify({ ...sample, amounts: Array(31).fill(sample.amounts[0]) }),
+          },
+        },
+      ],
+    })
+    .mockResolvedValueOnce({ choices: [{ message: { content: JSON.stringify(sample) } }] })
+  expect(await validated(generate)).toEqual(sample)
+  expect(generate.mock.calls[1][0]).toContain('amounts')
+})
