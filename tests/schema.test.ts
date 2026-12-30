@@ -154,16 +154,15 @@ it('sorts dates, skips English month labels and formats sentences', () => {
   for (const text of ['May 2025 and May 1, 2025', 'May 2025 and 1 May 2025'])
     expect(filterMonthlyDates(result, [{ text }]).dates).toHaveLength(3)
 })
-it('rejects unsupported values and partial groups, keeping referenced scan facts', () => {
+it('rejects unsupported values and partial groups', () => {
   const amounts = [300, 30350, 12300, 99.5, 50, 45].map((value) => ({
     value,
     context: 'Fee',
     currency: 'EUR',
-    scanPage: value === 50 ? 2 : value === 45 ? 3 : null,
   }))
   const items = groundedAmounts(amounts, [
-    { number: 1, text: '12 300,00 EUR. 99.50 EUR.' },
-    { number: 2, text: '', scan: 'jpeg' },
+    { text: '12 300,00 EUR. 99.50 EUR.' },
+    { text: '50 EUR' },
   ])
   expect(items.map((a) => a.value)).toEqual([12300, 99.5, 50])
 })

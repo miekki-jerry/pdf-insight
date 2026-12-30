@@ -33,7 +33,7 @@ it('retries malformed responses exactly once', async () => {
 
 import { sample } from './sample'
 import { analyze } from '../server/analyze'
-const responseSample = { ...sample, amounts: sample.amounts.map((a) => ({ ...a, scanPage: 2 })) }
+const responseSample = { ...sample, scanEvidence: [{ page: 2, text: '12,45 EUR' }] }
 
 vi.mock('@vercel/oidc', () => ({ getVercelOidcToken: async () => '' }))
 it('keeps scan evidence and retries a malformed completion with sanitized input', async () => {
@@ -69,7 +69,7 @@ it('sends a correction for excessive lists and accepts the corrected answer', as
         {
           message: {
             content: JSON.stringify({
-              ...sample,
+              ...responseSample,
               amounts: Array(31).fill(responseSample.amounts[0]),
             }),
           },
