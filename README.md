@@ -9,7 +9,7 @@ Przeciągnij PDF albo wybierz go z dysku. W wyniku znajdziesz podsumowanie, najw
 ## Od pliku do wyniku
 
 1. `src/main.tsx` obsługuje wybór pliku, upuszczenie, postęp, błąd i ponowienie. `src/lib/file.ts` sprawdza MIME, sygnaturę i rozmiar.
-2. `src/lib/pdf.ts` uruchamia PDF.js w przeglądarce. Import workera przez Vite z `?url` uwzględnia prefiks Pages. Strona z mniej niż 20 znakami staje się dodatkowo plikiem JPEG o dłuższym boku 1800 px.
+2. `src/lib/pdf.ts` uruchamia PDF.js w przeglądarce. Import workera przez Vite z `?url` uwzględnia prefiks Pages. Dla strony poniżej 20 znaków lub strony z obrazem i mniej niż 180 znakami aplikacja tworzy dodatkowo JPEG o dłuższym boku 1800 px.
 3. `src/api/analyze.ts` wysyła tekst i skany przez HTTPS. Nazwa pliku i liczba stron w wyniku pochodzą z przeglądarki. Serwer nie potrzebuje binarnego PDF.
 4. `api/analyze.ts` sprawdza źródło żądania, limity i schemat. Funkcja Vercel uzyskuje krótkotrwały token OIDC dla AI Gateway. Nie trzeba tworzyć stałego klucza modelu.
 5. `server/document.ts` usuwa rozpoznane polecenia skierowane do AI. `server/analyze.ts` oddziela dane znacznikami z losowym UUID, wysyła je jako wiadomość użytkownika i przekazuje Gemini 2.5 Flash Lite schemat JSON. Model nie ma narzędzi. Serwer sprawdza wynik w Zod i powtarza generowanie raz przy błędnej strukturze.
@@ -45,7 +45,7 @@ npm run build
 ## Ograniczenia
 
 - Jeden PDF do 10 MB, maksymalnie 100 stron, 120 tys. znaków i 4 strony rozpoznawane obrazowo. Żądanie API do 4 MB, każdy zakodowany obraz do 1 MB.
-- Rozpoznawanie skanów opiera się na modelu multimodalnym. Mały druk, złożone tabele i skany z częściową warstwą tekstową mogą dać niepełne wyniki. Model może pomylić fakty mimo prawidłowej struktury JSON. Sprawdź istotne dane w źródle.
-- Filtr poleceń jest heurystyczny i może pominąć zwykły tekst lub przepuścić nietypowe polecenie. CORS ogranicza przeglądarki do domeny demo. Limit pięciu żądań na minutę na IP działa w obrębie instancji funkcji i zeruje się przy jej restarcie.
+- Rozpoznawanie skanów opiera się na modelu multimodalnym. Mały druk, złożone tabele i skany z częściową warstwą tekstową mogą dać niepełne wyniki. Model wybiera do 30 kwot i 18 dat na fragment. Przy łączeniu długiego dokumentu listy mogą być dłuższe. Model może pomylić fakty mimo prawidłowej struktury JSON. Sprawdź istotne dane w źródle.
+- Filtr poleceń jest heurystyczny i może pominąć zwykły tekst lub przepuścić nietypowe polecenie. CORS ogranicza przeglądarki do domeny demo. Produkcja ma regułę Vercel Firewall dla POST na /api/analyze (5 żądań na IP w stałym oknie 60 s). W nowym projekcie ustaw tę regułę osobno. Dodatkowy licznik w funkcji działa tylko w jednej instancji i zeruje się przy jej restarcie.
 - Czas zależy od obciążenia i dostępności limitów dostawcy. Serwer przerywa oczekiwanie na model po 26 sekundach. Obsługa błędu pozwala ponowić próbę.
 - Tekst i skany przetwarzają zewnętrzne usługi AI. Historia jest dostępna dla skryptów z tego samego originu, również innych projektów na tej samej domenie GitHub Pages.
