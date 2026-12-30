@@ -86,3 +86,16 @@ it('does not turn a monthly statistic into a specific date', () => {
     )
   }
 })
+it('discards percentages masquerading as prices while retaining a monetary deposit', () => {
+  const result = {
+    ...sample,
+    amounts: [
+      { value: 0.2, currency: 'EUR', context: 'kara (% podstawy)' },
+      { value: 20, currency: 'EUR', context: 'Kara 20%' },
+      { value: 300, currency: 'EUR', context: 'Zaliczka 20% od 1.05.2027' },
+    ],
+  }
+  const filtered = includeQuotedAmounts(result, [])
+  expect(filtered.amounts).toEqual([result.amounts[2]])
+  expect(filterMonthlyDates(filtered, []).dates[0].date).toBe('2027-05-01')
+})

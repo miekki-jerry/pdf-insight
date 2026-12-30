@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import type { Findings, Page } from '../src/lib/schema.js'
 
 // Drop only paragraphs addressed to the model. Never interpret these as facts.
@@ -55,7 +56,14 @@ export function merge(summary: Findings, parts: Findings[]): Findings {
 
 // Keep explicit currency codes that may disappear when the model summarizes a price list.
 export function includeQuotedAmounts(result: Findings, pages: Page[]) {
-  const amounts = [...result.amounts]
+  const amounts = result.amounts.filter(({ context, value }) => {
+    if (/\(\s*%/u.test(context) || /^liczba (?:osób|użytkowników|sztuk)/iu.test(context))
+      return false
+    const percent = context.match(/(\d+(?:[.,]\d+)?)\s*%/u)
+    if (!percent) return true
+    const rate = Number(percent[1].replace(',', '.'))
+    return value !== rate && value !== rate / 100
+  })
   const currencies = new Set(Intl.supportedValuesOf('currency'))
   const known = new Set(amounts.map((a) => a.currency + ' ' + a.value))
   const money =
@@ -90,6 +98,7 @@ export function includeQuotedAmounts(result: Findings, pages: Page[]) {
   return { ...result, amounts }
 }
 
+const isoDate = z.iso.date()
 // A month in a Polish report (e.g. "maj 2025") does not imply the first day.
 export function filterMonthlyDates(result: Findings, pages: Page[]) {
   if (result.document.language !== 'pl') return result
@@ -116,5 +125,13 @@ export function filterMonthlyDates(result: Findings, pages: Page[]) {
       new RegExp('(?:^|[^0-9])0?1[./-]0?' + Number(m) + '[./-]' + y).test(text)
     )
   })
+  // A rate's effective date may only be present in its description.
+  for (const { context } of result.amounts) {
+    for (const match of context.matchAll(/\b(\d{1,2})\.(\d{1,2})\.(\d{4})\b/gu)) {
+      const date = match[3] + '-' + match[2].padStart(2, '0') + '-' + match[1].padStart(2, '0')
+      if (isoDate.safeParse(date).success && !dates.some((d) => d.date === date))
+        dates.push({ date, context })
+    }
+  }
   return { ...result, dates }
 }
