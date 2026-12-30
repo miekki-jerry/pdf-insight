@@ -11,10 +11,13 @@ concurrency:
 
 jobs:
   lint:
-    runs-on: macos-15
+    # Only the owner's main push may use a temporary isolated runner.
+    runs-on: &runner ${{ github.event_name == 'push' && github.actor == github.repository_owner && vars.PAGES_RUNNER || 'ubuntu-latest' }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
           cache: npm
@@ -23,10 +26,12 @@ jobs:
       - run: npm test
   build:
     needs: lint
-    runs-on: macos-15
+    runs-on: *runner
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
           cache: npm
@@ -34,7 +39,7 @@ jobs:
       - run: test -n "$VITE_API_URL" && npm run build
         env:
           VITE_API_URL: ${{ vars.VITE_API_URL }}
-      - uses: actions/upload-pages-artifact@v5
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5
         with:
           path: dist
   deploy:
@@ -42,10 +47,10 @@ jobs:
     permissions:
       pages: write
       id-token: write
-    runs-on: macos-15
+    runs-on: *runner
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/deploy-pages@v5
+      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
         id: deployment
