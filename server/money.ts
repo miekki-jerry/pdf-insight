@@ -28,17 +28,24 @@ export function dedupeAmounts(amounts: Amount[]) {
 // A text amount must be present in the source, including its whole thousands group.
 // Image evidence is a transcription, so it remains less reliable than native text.
 export function groundedAmounts(amounts: Amount[], pages: Page[]): Amount[] {
-  const text = pages.map((p) => p.text).join('\n')
-  return amounts.filter(({ value }) => {
+  const symbols: Record<string, string> = { PLN: 'zł', EUR: '€', USD: '\\$', GBP: '£', JPY: '¥' }
+  return amounts.filter(({ value, currency }) => {
     const [integer, fraction] = Math.abs(value).toString().split('.')
     if (!/^\d+$/u.test(integer)) return false
-    const groups = integer.replace(/\B(?=(\d{3})+(?!\d))/gu, '[ .,\\u2019\\x27]?')
+    const groups = integer.replace(/\B(?=(\d{3})+(?!\d))/gu, "[\\s.,’']?")
     const decimal = fraction ? '[.,]' + fraction + '0*' : '(?:[.,]0{1,2})?'
     const sign = value < 0 ? '[-−] ?' : '(?<![-−])'
-    return new RegExp(
-      '(?<![0-9.,])(?<![0-9] )' + sign + groups + decimal + '(?![0-9]|[.,][0-9]| *%)',
-      'u',
-    ).test(text)
+    const prefix = '(?<![\\d.,])(?<!(?:^|[^\\d.,])\\d{1,3}\\s)' + sign + groups
+    const end = '(?![\\d]|[.,]\\d| *%)'
+    const number = prefix + decimal + end
+    const unit = '(?:' + currency + (symbols[currency] ? '|' + symbols[currency] : '') + ')'
+    const quoted = new RegExp(
+      number + '\\s*' + unit + '(?!\\p{L})|(?<!\\p{L})' + unit + '\\s*' + number,
+      'iu',
+    )
+    const declared = new RegExp('^(?:waluta|currency) *: *' + currency + ' *$', 'imu')
+    const cell = new RegExp(prefix + (fraction ? decimal : '[.,]00') + end, 'u')
+    return pages.some(({ text }) => quoted.test(text) || (declared.test(text) && cell.test(text)))
   })
 }
 
@@ -58,7 +65,7 @@ export function includeQuotedAmounts(result: Findings, pages: Page[]) {
   const total =
     /^Razem +(\d+(?: \d{3}){0,4},\d{2}) +(\d+(?: \d{3}){0,4},\d{2}) +(\d+(?: \d{3}){0,4},\d{2}) *$/imu
   const money =
-    /(?<![\d.,-])(?<!\d )(\d{1,3}(?: \d{3}){1,4}|\d{1,15})([.,]\d{2})? +([A-Z]{3}|zł)(?!\p{L})/gu
+    /(?<![\d.,-])(?<!(?:^|[^\d.,])\d{1,3}\s)(\d{1,3}(?: \d{3}){1,4}|\d{1,15})([.,]\d{2})? +([A-Z]{3}|zł)(?!\p{L})/gu
   for (const [index, { text }] of pages.entries()) {
     const currencyCode = text.match(/^Waluta: *([A-Z]{3}) *$/mu)?.[1]
     if (currencyCode && currencies.has(currencyCode) && /netto.*VAT.*brutto/iu.test(text)) {

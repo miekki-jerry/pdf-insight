@@ -191,3 +191,18 @@ it('discards numbered directives across line and font breaks', () => {
     ]),
   ).toBeUndefined()
 })
+it('requires matching currency and rejects truncated groups in broken lines', () => {
+  const rows = [1, 135, 300, 12300, 42, 270].map((value) => ({
+    value,
+    context: 'Fee',
+    currency: 'PLN',
+  }))
+  const pages = [
+    { text: 'Aneks nr 1 do umowy, 135 użytkowników, 12\n300,00 PLN i 42 USD.' },
+    { text: 'Waluta: PLN\nRazem 1 200,00 270,00 1 470,00' },
+  ]
+  expect(groundedAmounts(rows, pages).map((a) => a.value)).toEqual([12300, 270])
+  expect(
+    includeQuotedAmounts({ ...sample, amounts: [] }, pages).amounts.map((a) => a.value),
+  ).not.toContain(300)
+})
