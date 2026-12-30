@@ -1,6 +1,6 @@
 # PDF Insight
 
-[Otwórz demo](https://pdf-insight-murex.vercel.app/) · [GitHub Pages](https://miekki-jerry.github.io/pdf-insight/) · [Jak korzystałem z AI](AI_LOG.md)
+[Demo na GitHub Pages](https://miekki-jerry.github.io/pdf-insight/) · [Kopia na Vercel](https://pdf-insight-murex.vercel.app/) · [Jak korzystałem z AI](AI_LOG.md)
 
 Przeciągnij PDF albo wybierz go z dysku. W wyniku znajdziesz podsumowanie, najważniejsze punkty, kwoty, daty, osoby i organizacje. Możesz obejrzeć i pobrać ten sam JSON. Używaj dokumentów bez poufnych danych.
 
@@ -39,7 +39,7 @@ npm run build
 ## Wdrożenie
 
 - Backend jest osobną funkcją w projekcie Vercel. Konfiguracja w `vercel.json`. Na tym samym hoście działa kopia frontendu z adresem względnym /api/analyze. Żądania same-origin z tej kopii nie dostają uprawnień CORS. Po zmianie serwera lub schematu wdróż go przez `vercel --prod`.
-- Ustaw w GitHub Actions zmienną repozytorium `VITE_API_URL` na produkcyjny adres kończący się `/api/analyze`. W ustawieniach Pages wybierz GitHub Actions. Push na main uruchamia lint i testy, następnie build i deploy. Do Pages trafia wyłącznie `dist/`.
+- Ustaw w GitHub Actions zmienną repozytorium `VITE_API_URL` na produkcyjny adres kończący się `/api/analyze`. W ustawieniach Pages wybierz GitHub Actions. Push na main uruchamia lint i testy, następnie build i deploy. Do Pages trafia wyłącznie `dist/`. Domyślnie workflow działa na `ubuntu-latest`. Przy niedostępności maszyn GitHub właściciel może tymczasowo ustawić zmienną `PAGES_RUNNER` na etykietę izolowanego runnera jednorazowego. Ta opcja dotyczy tylko jego pushy na main.
 - Przy zmianie nazwy repozytorium zmień `base` w Vite. Przy innym właścicielu zmień też dozwolony origin w API. Build tworzy `404.html` dla Pages.
 
 ## Ograniczenia
