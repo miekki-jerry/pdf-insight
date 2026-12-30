@@ -181,12 +181,21 @@ function App() {
                     <History />
                     Ostatnie analizy
                   </h2>
-                  <button className="link" onClick={() => changeHistory([])}>
+                  <button
+                    disabled={Boolean(progress)}
+                    className="link"
+                    onClick={() => changeHistory([])}
+                  >
                     Wyczyść historię
                   </button>
                 </div>
                 {history.map((item, i) => (
-                  <button className="entry" key={i} onClick={() => open(item)}>
+                  <button
+                    disabled={Boolean(progress)}
+                    className="entry"
+                    key={i}
+                    onClick={() => open(item)}
+                  >
                     <FileText />
                     <span>{item.document.fileName}</span>
                     <ChevronRight />
