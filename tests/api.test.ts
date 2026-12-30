@@ -33,7 +33,13 @@ it('retries malformed responses exactly once', async () => {
 
 import { sample } from './sample'
 import { analyze } from '../server/analyze'
-const responseSample = { ...sample, scanEvidence: [{ page: 2, text: '12,45 EUR' }] }
+const responseSample = {
+  ...sample,
+  scanEvidence: [
+    { page: 2, text: 'Faktura' },
+    { page: 2, text: '12,45 EUR' },
+  ],
+}
 
 vi.mock('@vercel/oidc', () => ({ getVercelOidcToken: async () => '' }))
 it('keeps scan evidence and retries a malformed completion with sanitized input', async () => {

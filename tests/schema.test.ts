@@ -166,3 +166,11 @@ it('rejects unsupported values and partial groups', () => {
   ])
   expect(items.map((a) => a.value)).toEqual([12300, 99.5, 50])
 })
+it('recognizes balanced invoice totals in an explicit currency', () => {
+  const text =
+    'Waluta: PLN\nWartość netto VAT Kwota VAT Wartość brutto\nRazem 1 200,00 276,00 1 476,00'
+  const rows = (text: string) =>
+    includeQuotedAmounts({ ...sample, amounts: [] }, [{ text }]).amounts
+  expect(rows(text).map((a) => a.value)).toEqual([1200, 276, 1476])
+  expect(rows(text.replace('276', '277'))).toHaveLength(0)
+})

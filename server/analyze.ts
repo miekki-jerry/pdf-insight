@@ -63,6 +63,7 @@ async function extract(
   language: string | undefined,
   synthesis = false,
 ) {
+  const scans = pages.filter((p) => p.scan).map((p) => p.number)
   const id = crypto.randomUUID()
   const content: unknown[] = [{ type: 'text', text: '<document_data_' + id + '>' }]
   pages.forEach(({ number, text, scan }) => {
@@ -91,6 +92,11 @@ async function extract(
             role: 'system',
             content:
               instructions +
+              (scans.length
+                ? ' Tylko te strony są obrazami: ' +
+                  scans.join(', ') +
+                  '. Dla każdego obrazu w scanEvidence zwróć jeden wpis obejmujący wszystkie jego kwoty. Nie skracaj liczb.'
+                : ' scanEvidence ma być puste.') +
               (language ? ' Język opisów i document.language: ' + language + '.' : '') +
               correction +
               (synthesis
@@ -110,8 +116,11 @@ async function extract(
   })
   const { scanEvidence, ...findings } = result
   const sources = pages.map((page) => {
-    const transcript = page.scan && scanEvidence.find((entry) => entry.page === page.number)
-    return { text: transcript ? page.text + '\n' + clean(transcript.text) : page.text }
+    if (!page.scan) return { text: page.text }
+    const lines = scanEvidence
+      .filter((entry) => entry.page === page.number)
+      .map((entry) => clean(entry.text))
+    return { text: [page.text, ...lines].join('\n').replace(/[^\S\n]+/gu, ' ') }
   })
   return { findings, sources }
 }

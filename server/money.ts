@@ -54,9 +54,33 @@ export function includeQuotedAmounts(result: Findings, pages: Page[]) {
   })
   const currencies = new Set(Intl.supportedValuesOf('currency'))
   const known = new Set(amounts.map((a) => a.currency + ' ' + a.value))
+  // Read only a complete net / VAT / gross row in a declared invoice currency.
+  const total =
+    /^Razem +(\d+(?: \d{3}){0,4},\d{2}) +(\d+(?: \d{3}){0,4},\d{2}) +(\d+(?: \d{3}){0,4},\d{2}) *$/imu
   const money =
     /(?<![\d.,-])(?<!\d )(\d{1,3}(?: \d{3}){1,4}|\d{1,15})([.,]\d{2})? +([A-Z]{3}|zł)(?!\p{L})/gu
   for (const [index, { text }] of pages.entries()) {
+    const currencyCode = text.match(/^Waluta: *([A-Z]{3}) *$/mu)?.[1]
+    if (currencyCode && currencies.has(currencyCode) && /netto.*VAT.*brutto/iu.test(text)) {
+      const row = total
+        .exec(text)
+        ?.slice(1)
+        .map((n) => Number(n.replaceAll(' ', '').replace(',', '')))
+      if (row && row.every(Number.isSafeInteger) && row[0] + row[1] === row[2]) {
+        for (const [i, cents] of row.entries()) {
+          const value = cents / 100
+          const key = currencyCode + ' ' + value
+          if (!known.has(key)) {
+            amounts.push({
+              currency: currencyCode,
+              value,
+              context: ['Razem netto', 'Razem VAT', 'Razem brutto'][i] + ' · Strona ' + (index + 1),
+            })
+            known.add(key)
+          }
+        }
+      }
+    }
     for (const match of text.matchAll(money)) {
       const before =
         text
