@@ -16,7 +16,8 @@ export async function analyze(file: File, progress: (message: string) => void) {
     body,
     signal: AbortSignal.timeout(30_000),
   })
-  const payload: unknown = await response.json()
+  if (response.status === 429) throw new Notice('Limit analiz. Spróbuj za minutę.')
+  const payload: unknown = await response.json().catch(() => null)
   if (!response.ok) {
     if (
       typeof payload === 'object' &&
