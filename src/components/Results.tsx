@@ -1,5 +1,14 @@
 import { useState } from 'react'
-import { Braces, Download, FileText, AlignLeft, CalendarDays, Coins, Users } from 'lucide-react'
+import {
+  Braces,
+  Copy,
+  Download,
+  FileText,
+  AlignLeft,
+  CalendarDays,
+  Coins,
+  Users,
+} from 'lucide-react'
 import type { Analysis } from '../lib/schema'
 
 function download(json: string, name: string) {
@@ -12,6 +21,16 @@ function download(json: string, name: string) {
 }
 
 export function Results({ data }: { data: Analysis }) {
+  const [copyStatus, setCopyStatus] = useState('')
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(json)
+      setCopyStatus('Skopiowano')
+    } catch {
+      setCopyStatus('Zaznacz tekst w podglądzie i skopiuj ręcznie.')
+      setRaw(true)
+    }
+  }
   const [raw, setRaw] = useState(false)
   const { document: doc, summary, keyPoints, amounts, dates, entities, keywords } = data
   const json = JSON.stringify(data, null, 2)
@@ -27,12 +46,17 @@ export function Results({ data }: { data: Analysis }) {
             {raw ? <AlignLeft /> : <Braces />}
             {raw ? 'Wynik' : 'Podgląd JSON'}
           </button>
+          <button onClick={copy}>
+            <Copy />
+            Kopiuj JSON
+          </button>
           <button className="primary" onClick={() => download(json, doc.fileName)}>
             <Download />
             Pobierz JSON
           </button>
         </div>
       </div>
+      <div role="status">{copyStatus}</div>
       <h1>{doc.title ?? doc.fileName}</h1>
       <div className="meta">
         {doc.type} · {doc.language?.toUpperCase() ?? '—'} · stron {doc.pages}
