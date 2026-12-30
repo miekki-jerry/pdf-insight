@@ -39,7 +39,7 @@ npm run build
 ## Wdrożenie
 
 - Backend jest osobną funkcją w projekcie Vercel. Konfiguracja w `vercel.json`. Na tym samym hoście działa kopia frontendu z adresem względnym /api/analyze. Żądania same-origin z tej kopii nie dostają uprawnień CORS. Po zmianie serwera lub schematu wdróż go przez `vercel --prod`.
-- Ustaw w GitHub Actions zmienną repozytorium `VITE_API_URL` na produkcyjny adres kończący się `/api/analyze`. W ustawieniach Pages wybierz GitHub Actions. Push na main uruchamia lint i testy, następnie build i deploy. Do Pages trafia wyłącznie `dist/`. Domyślnie workflow działa na `ubuntu-latest`. Przy niedostępności maszyn GitHub właściciel może tymczasowo ustawić zmienną `PAGES_RUNNER` na etykietę izolowanego runnera jednorazowego. Ta opcja dotyczy tylko jego pushy na main.
+- Ustaw w GitHub Actions zmienną repozytorium `VITE_API_URL` na produkcyjny adres kończący się `/api/analyze`. W ustawieniach Pages wybierz GitHub Actions. Push na main uruchamia lint i testy, następnie build i deploy. Do Pages trafia wyłącznie `dist/`. Domyślnie workflow działa na `ubuntu-latest`.
 - Przy zmianie nazwy repozytorium zmień `base` w Vite. Przy innym właścicielu zmień też dozwolony origin w API. Build tworzy `404.html` dla Pages.
 
 ## Ograniczenia

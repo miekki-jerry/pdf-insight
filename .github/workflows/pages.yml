@@ -8,11 +8,7 @@ permissions:
 
 jobs:
   lint:
-    # Only the owner's main push may use a temporary isolated runner.
-    runs-on: &runner >-
-      ${{ github.event_name == 'push' && github.actor == github.repository_owner && vars.PAGES_RUNNER
-          && fromJSON(format('["self-hosted","{0}"]', vars.PAGES_RUNNER))
-          || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -26,7 +22,7 @@ jobs:
       - run: npm test
   build:
     needs: lint
-    runs-on: *runner
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -48,7 +44,7 @@ jobs:
     permissions:
       pages: write
       id-token: write
-    runs-on: *runner
+    runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
