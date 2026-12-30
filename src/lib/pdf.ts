@@ -1,0 +1,63 @@
+import { getDocument, GlobalWorkerOptions, type PDFPageProxy } from 'pdfjs-dist'
+import worker from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
+import { Notice } from './file'
+import { input, type Page } from './schema'
+
+GlobalWorkerOptions.workerSrc = worker
+
+async function scan(page: PDFPageProxy) {
+  const canvas = document.createElement('canvas')
+  const { width, height } = page.getViewport({ scale: 1 })
+  const viewport = page.getViewport({ scale: 1800 / Math.max(width, height) })
+  canvas.width = viewport.width
+  canvas.height = viewport.height
+  await page.render({ canvas, viewport }).promise
+  return canvas.toDataURL('image/jpeg', 0.82)
+}
+
+export async function readPdf(file: File, progress: (message: string) => void) {
+  const task = getDocument({
+    data: await file.arrayBuffer(),
+    maxImageSize: 25_000_000,
+    wasmUrl: new URL(import.meta.env.BASE_URL + 'wasm/', location.origin).href,
+  })
+  try {
+    const pdf = await task.promise
+    if (pdf.numPages > 100) throw new Notice('Wybierz dokument do 100 stron.')
+    const pages: Page[] = []
+    let scans = 0
+    let length = 0
+    for (let i = 1; i <= pdf.numPages; i++) {
+      progress('Odczytuję stronę ' + i + ' z ' + pdf.numPages + '…')
+      const page = await pdf.getPage(i)
+      const { items } = await page.getTextContent()
+      let text = ''
+      let lastHeight = 0
+      for (const item of items) {
+        if (!('str' in item)) continue
+        if (item.height && lastHeight && Math.abs(lastHeight - item.height) > 1) text += '\n\n'
+        text += item.str + (item.hasEOL ? '\n' : '')
+        if (item.height) lastHeight = item.height
+      }
+      length += text.length
+      if (length > 120_000) throw new Notice('Tekst przekracza 120 tys. znaków. Podziel dokument.')
+      const result: Page = { text: text.trim() }
+      if (result.text.length < 20) {
+        if (++scans > 4) throw new Notice('Wybierz dokument z maksymalnie czterema skanami.')
+        result.scan = await scan(page)
+      }
+      pages.push(result)
+      page.cleanup()
+    }
+    const checked = input.safeParse({ pages })
+    if (!checked.success) throw new Notice('Nie udało się odczytać dokumentu lub skany są za duże.')
+    return checked.data
+  } catch (error) {
+    if (error instanceof Notice) throw error
+    throw new Notice(
+      'Nie można odczytać pliku. Sprawdź, czy PDF nie jest uszkodzony lub zabezpieczony hasłem.',
+    )
+  } finally {
+    await task.destroy()
+  }
+}
