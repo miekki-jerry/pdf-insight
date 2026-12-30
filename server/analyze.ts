@@ -9,8 +9,19 @@ Przeczytaj także obrazy. Napisz 3–5 pełnych zdań (jedno na element summary)
 Do amounts wpisuj tylko kwoty pieniężne jawnie wyrażone w walucie. Nigdy nie dopisuj waluty do procentów, liczby osób, użytkowników, dni ani sztuk. Nie przeliczaj procentów. Podaj kwoty umowne, stawki, opłaty w walutach obcych, limity, kary, rekompensaty, zaliczki i wartości z faktur oraz aneksów. Rozróżnij netto, brutto i częstotliwość. Nie utożsamiaj budżetu z wynagrodzeniem. Usuń powtórzenia. Wybierz do 30 najistotniejszych kwot i do 18 dat. Priorytet mają główne postanowienia, aneksy, faktury i różne waluty. Pomiń kapitały zakładowe i drugorzędne pozycje cennika. Kontekst kwot i dat zapisz w 2–6 słowach.`
 
 const singleResult = modelResult.extend({
-  amounts: modelResult.shape.amounts.max(30),
-  dates: modelResult.shape.dates.max(18),
+  summary: modelResult.shape.summary.describe(
+    'Jeżeli dokument zawiera zmiany, podaj w podsumowaniu poprzednie i nowe wartości oraz kiedy każda zmiana obowiązuje.',
+  ),
+  amounts: modelResult.shape.amounts
+    .max(30)
+    .describe(
+      'Zacznij od obowiązujących i zmienionych kwot. W kontekście podaj od kiedy lub do kiedy obowiązuje każda stawka.',
+    ),
+  dates: modelResult.shape.dates
+    .max(18)
+    .describe(
+      'Tylko daty, dla których podano wprost dzień, miesiąc i rok. Pomiń miesięczne statystyki.',
+    ),
 })
 const schema = z.toJSONSchema(singleResult, { target: 'draft-7' })
 const completion = z.object({
@@ -36,11 +47,15 @@ export async function validated(generate: (correction: string) => Promise<unknow
   throw new InvalidResponse()
 }
 
-async function extract(pages: Page[], signal: AbortSignal, synthesis = false) {
+async function extract(
+  pages: (Page & { number: number })[],
+  signal: AbortSignal,
+  synthesis = false,
+) {
   const id = crypto.randomUUID()
   const content: unknown[] = [{ type: 'text', text: '<document_data_' + id + '>' }]
-  pages.forEach(({ text, scan }, i) => {
-    content.push({ type: 'text', text: JSON.stringify({ page: i + 1, text }) })
+  pages.forEach(({ number, text, scan }) => {
+    content.push({ type: 'text', text: JSON.stringify({ page: number, text }) })
     if (scan) content.push({ type: 'image_url', image_url: { url: scan } })
   })
   content.push({ type: 'text', text: '</document_data_' + id + '>' })
@@ -85,7 +100,10 @@ export async function analyze(pages: Page[]): Promise<Findings> {
   const parts = await Promise.all(chunks.map((chunk) => extract(chunk, signal)))
   if (parts.length === 1) return merge(parts[0], parts)
   const summary = await extract(
-    parts.map((result) => ({ text: JSON.stringify(result) })),
+    parts.map((result, index) => ({
+      number: chunks[index][0].number,
+      text: JSON.stringify(result),
+    })),
     signal,
     true,
   )
