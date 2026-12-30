@@ -1,6 +1,6 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
-import { copyFileSync } from 'node:fs'
+import { copyFileSync, cpSync } from 'node:fs'
 export default defineConfig({
   base: '/pdf-insight/',
   plugins: [
@@ -10,6 +10,7 @@ export default defineConfig({
       apply: 'build',
       closeBundle() {
         copyFileSync('dist/index.html', 'dist/404.html')
+        cpSync('node_modules/pdfjs-dist/wasm', 'dist/wasm', { recursive: true })
       },
     },
   ],
